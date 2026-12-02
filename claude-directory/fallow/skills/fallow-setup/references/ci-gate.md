@@ -43,7 +43,7 @@ Replace `<version>` with the installed Fallow version. When the runners cannot r
 Run the CLI directly after the dependencies are installed:
 
 ```bash
-npx fallow@3.45.0 audit --base origin/main --format json --quiet
+npx fallow@3.52.0 audit --base origin/main --format json --quiet
 ```
 
 Use the runner of the detected package manager, for example `pnpm exec fallow`.
@@ -58,4 +58,4 @@ fallow health --format json --quiet --save-baseline fallow-baselines/health.json
 fallow dupes --format json --quiet --save-baseline fallow-baselines/dupes.json
 ```
 
-Commit the baseline files. Pass each file to the matching command with `--baseline <path>`. On bare `fallow`, `--baseline` holds the dead-code baseline only: pass the health and duplication files with `--health-baseline` and `--dupes-baseline`. The GitHub Action takes them as the `baseline`, `health-baseline` and `dupes-baseline` inputs, and the GitLab template as `FALLOW_BASELINE`, `FALLOW_HEALTH_BASELINE` and `FALLOW_DUPES_BASELINE`. `fallow audit` uses `--dead-code-baseline`, `--health-baseline`, and `--dupes-baseline` instead. `--fail-on-baseline-growth` makes a committed baseline shrink-only. After a fix, `fallow baselines prune` removes the entries that match no current finding, so `--fail-on-stale-baseline` stays green. Point `audit.deadCodeBaseline`, `audit.healthBaseline` and `audit.dupesBaseline` at the files so that one command prunes all three. Tell the user how many findings the baseline contains, and suggest that the team removes them by category.
+Commit the baseline files. Pass each file to the matching command with `--baseline <path>`. On bare `fallow`, `--baseline` holds the dead-code baseline only: pass the health and duplication files with `--health-baseline` and `--dupes-baseline`. The GitHub Action takes them as the `baseline`, `health-baseline` and `dupes-baseline` inputs, and the GitLab template as `FALLOW_BASELINE`, `FALLOW_HEALTH_BASELINE` and `FALLOW_DUPES_BASELINE`. `fallow audit` uses `--dead-code-baseline`, `--health-baseline`, and `--dupes-baseline` instead. `--fail-on-baseline-growth` makes a committed baseline shrink-only. After a fix, `fallow baselines prune` removes the entries that match no current finding, so `--fail-on-stale-baseline` stays green. Point `baselines.deadCode`, `baselines.health` and `baselines.dupes` in the config at the files. Then every command reads its baseline without a flag, and one `fallow baselines prune` prunes all three. `--no-baseline` turns the config baselines off for one run. Tell the user how many findings the baseline contains, and suggest that the team removes them by category.
