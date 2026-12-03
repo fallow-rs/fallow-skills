@@ -1,0 +1,13 @@
+{
+  "name": "@fallow.executor.community/fallow",
+  "description": "Fallow agent skills and public documentation MCP for TypeScript, JavaScript, and Rust codebases: dead code, complexity, duplication, health, code review, and mutation workflows. No account required.",
+  "private": true,
+  "type": "module",
+  "executor": {
+    "title": "Fallow"
+  },
+  "dependencies": {
+    "apps": "0.0.1-beta.148",
+    "@modelcontextprotocol/sdk": "1.32.1"
+  }
+}

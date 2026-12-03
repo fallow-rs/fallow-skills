@@ -30,6 +30,9 @@ or public user documentation.
   ship in the plugin yet, because Codex refuses the `modules` key in
   `fallow/hooks/hooks.json`. `npm test` there needs Claude Code; it runs
   `claude plugin validate` and `claude plugin test` on a staged copy.
+- `executor-apps/` holds the Executor apps for Fallow (`fallow` for
+  zero-account skills and public docs MCP, and `fallow-cloud` for the hosted
+  Fallow Cloud MCP server). See `executor-apps/README.md`.
 - The OpenAI directory submission stays skills-only.
   `fallow/.codex-plugin/skills-only.json` tells `scripts/plugin_release.py`
   which manifest fields and skills to leave out of that ZIP.
