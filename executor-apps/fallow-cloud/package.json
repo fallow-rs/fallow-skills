@@ -1,0 +1,13 @@
+{
+  "name": "@fallow.executor.community/fallow-cloud",
+  "description": "Production runtime coverage, error groups, CPU profiles, branch usage, and deployment verification through the hosted Fallow Cloud MCP server. Requires a Fallow Cloud API key.",
+  "private": true,
+  "type": "module",
+  "executor": {
+    "title": "Fallow Cloud"
+  },
+  "dependencies": {
+    "apps": "0.0.1-beta.148",
+    "@modelcontextprotocol/sdk": "1.32.1"
+  }
+}

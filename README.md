@@ -87,6 +87,13 @@ plan can also add this repository as a team marketplace: open
 **Dashboard > Plugins & MCPs**, select **Add Marketplace**, and import the
 repository URL. Cursor reads `.cursor-plugin/marketplace.json` at the root.
 
+### Executor
+
+Two public apps are listed on [executor.sh/apps](https://executor.sh/apps) (source in [executor-apps/](executor-apps/README.md)):
+
+- [`@fallow/fallow`](https://executor.sh/apps/@fallow/fallow): zero-account Fallow skills and the public documentation MCP (`https://fallow.tools/docs/mcp`).
+- [`@fallow/fallow-cloud`](https://executor.sh/apps/@fallow/fallow-cloud): hosted Fallow Cloud MCP (`https://api.fallow.cloud/mcp`) with Bearer API key authentication and the `fallow-cloud-setup` skill.
+
 ### Fallow Impact statusline
 
 Claude Code users can add the compact Fallow Impact segment to their statusline:
