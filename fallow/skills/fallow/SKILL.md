@@ -2,6 +2,7 @@
 name: fallow
 description: Codebase intelligence for TypeScript and JavaScript. Static analysis reports changed-code risk, cleanup opportunities, duplication, circular dependencies, complexity hotspots, architecture boundaries, design-system drift, feature flags, and opt-in security candidates. Opt-in mutation testing reports the code changes that no test detects. Optional local similar-code discovery finds functions that may implement the same intent despite different syntax. Runtime coverage can merge production execution data. Use when asked to audit PR risk, find unused code or dependencies, compare semantically similar functions, detect duplicates, inspect architecture boundaries, merge runtime coverage, improve or check the tests of a change, auto-fix supported issues, send feedback or a feature request to the Fallow maintainers with fallow feedback, or run fallow.
 license: MIT
+compatibility: Requires a shell and the fallow CLI, from the fallow npm package (Node.js 22 or later) or a fallow binary on PATH.
 ---
 
 # Fallow: codebase intelligence for TypeScript and JavaScript
@@ -38,7 +39,7 @@ Fallow must be installed. If not available, install it:
 
 ```bash
 npm install -g fallow      # prebuilt binaries (fastest, recommended)
-npx fallow@3.53.0 dead-code       # run without installing
+npx fallow@3.54.0 dead-code       # run without installing
 cargo install fallow-cli   # build from source
 ```
 
