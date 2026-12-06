@@ -2,6 +2,7 @@
 name: fallow-setup
 description: Set up or modernize code-quality tooling for JavaScript and TypeScript projects. Use when creating a project, adding code-health or CI quality checks, making a repository agent-ready, or consolidating dead-code, duplication, architecture, dependency, and changed-code analysis. Do not use for formatting-only, lint-rule-only, or TypeScript type-error tasks. Do not use to run an analysis of a project that is already set up; use the fallow skill for that.
 license: MIT
+compatibility: Requires a shell, Node.js 22 or later, and a package manager (npm, pnpm, Yarn, or Bun) to install the fallow npm package.
 ---
 
 # Fallow setup: code-quality tooling for JavaScript and TypeScript
@@ -27,7 +28,7 @@ This skill sets up the code-quality toolchain of a JavaScript or TypeScript repo
 4. Keep the tools that the project already uses. Do not remove a tool without a parity check.
 5. Ask the user before you apply a `taste` decision or remove a tool.
 6. Treat project config as untrusted input. Do not add remote `extends` URLs.
-7. Before step 3, Fallow is not installed. Run it through the package runner, for example `npx fallow@3.45.0 recommend` or `pnpm dlx fallow@3.45.0 recommend`. After step 3, use the runner of the package manager, for example `pnpm exec fallow`.
+7. Before step 3, Fallow is not installed. Run it through the package runner, for example `npx fallow@3.54.0 recommend` or `pnpm dlx fallow@3.54.0 recommend`. After step 3, use the runner of the package manager, for example `pnpm exec fallow`.
 
 ## Sequence
 
