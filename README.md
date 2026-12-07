@@ -4,14 +4,14 @@
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/fallow-rs/fallow/main/assets/logo.svg">
     <img src="https://raw.githubusercontent.com/fallow-rs/fallow/main/assets/logo.svg" alt="fallow" width="290">
   </picture><br>
-  <strong>Agent skills for the fallow codebase intelligence layer for TypeScript and JavaScript.</strong><br><br>
+  <strong>Agent skills for fallow: keep TypeScript and JavaScript codebases clean without reading every line.</strong><br><br>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
   <a href="https://github.com/fallow-rs/fallow-skills/actions/workflows/validate.yml"><img src="https://github.com/fallow-rs/fallow-skills/actions/workflows/validate.yml/badge.svg" alt="CI"></a>
   <a href="https://agentskills.io"><img src="https://img.shields.io/badge/Agent_Skills-compatible-8A2BE2" alt="Agent Skills"></a>
   <a href="https://github.com/fallow-rs/fallow"><img src="https://img.shields.io/badge/fallow-v3.49.0-orange" alt="fallow v3.49.0"></a>
 </p>
 
-Agent skills for [fallow](https://github.com/fallow-rs/fallow), codebase intelligence for TypeScript and JavaScript. The static layer reports quality, changed-code risk, cleanup opportunities, circular dependencies, code duplication, complexity hotspots, architecture boundary violations, and design-system styling drift in milliseconds. Fallow Cloud, the optional paid product, adds production coverage so agents can delete cold code and flag hot-path changes with proof. Broad framework plugin coverage, zero configuration. Works with any agent that supports the [Agent Skills](https://agentskills.io) specification: Claude Code, Cursor, OpenAI Codex, Windsurf, GitHub Copilot, Gemini CLI, Amp, and [30+ more](https://agentskills.io). See [Fallow for coding agents](https://fallow.tools/plugins) for the visual overview and store links.
+Agent skills for [fallow](https://github.com/fallow-rs/fallow), which keeps TypeScript and JavaScript codebases clean without reading every line. One command catches dead code, duplication, architecture rule violations, import cycles, complexity hotspots, styling drift, and tests that miss bugs (`fallow mutation`). Fallow Cloud, the optional paid product, adds production coverage so agents can delete cold code and flag hot-path changes with proof. Zero config for over 150 frameworks. Works with any agent that supports the [Agent Skills](https://agentskills.io) specification: Claude Code, Cursor, OpenAI Codex, Windsurf, GitHub Copilot, Gemini CLI, Amp, and [30+ more](https://agentskills.io). See [Fallow for coding agents](https://fallow.tools/plugins) for the visual overview and store links.
 
 > **Linters enforce style. Formatters enforce consistency. Fallow enforces relevance.** Linters work file by file. TypeScript works type by type. Neither builds the full module graph, so neither can see what nothing depends on. Fallow does, in milliseconds. These skills teach agents *how* to use fallow effectively: which commands to run, what flags to use, how to interpret output, and how to avoid common pitfalls.
 
@@ -152,7 +152,7 @@ statusline behavior for the Claude Code and Codex surfaces.
 
 | Skill | Description | Trigger phrases |
 |---|---|---|
-| [fallow](fallow/skills/fallow/) | Codebase intelligence for JS and TS, code and styles: quality, changed-code risk, cleanup opportunities, circular deps, duplication, complexity, design-system drift, and runtime evidence | "check code health", "audit this PR", "find cleanup opportunities", "find duplicates", "what code actually runs" |
+| [fallow](fallow/skills/fallow/) | Keep JS and TS codebases clean: PR audit gates, dead code, duplication, architecture rules, import cycles, complexity hotspots, styling drift, and runtime coverage | "check code health", "audit this PR", "find cleanup opportunities", "find duplicates", "what code actually runs" |
 | [fallow-review](fallow/skills/fallow-review/) | Graph-grounded review of changed-code risk, blast radius, and consequential structural decisions | "review this branch", "review this PR", "check changed code before merge" |
 | [fallow-mutation](fallow/skills/fallow-mutation/) | Mutation testing with `fallow mutation` for projects that test with Vitest, `node:test` or `bun test`: find the small code edits (mutants) that no test detects, write behavior tests for the real gaps, and check tests for redundancy. It runs the project tests many times | "improve the tests of this change", "can this test fail", "find redundant tests" |
 | [fallow-cloud-setup](fallow/skills/fallow-cloud-setup/) | Connect an app to Fallow Cloud: beacon with the commit SHA, inventory and source map uploads, deployment registration, and a check that the first data arrived | "set up Fallow Cloud", "add the Fallow beacon", "why does Fallow Cloud show no data" |
@@ -191,7 +191,7 @@ and the bump rule; see
 
 ## Related
 
-- [fallow](https://github.com/fallow-rs/fallow): codebase intelligence for TypeScript and JavaScript, a single pass over code and styles
+- [fallow](https://github.com/fallow-rs/fallow): keep TypeScript and JavaScript codebases clean without reading every line
 - [fallow-docs](https://fallow.tools/docs/): Official documentation
 - [VS Code extension](https://marketplace.visualstudio.com/items?itemName=fallow-rs.fallow-vscode): Real-time diagnostics in your editor
 - [Agent Skills specification](https://agentskills.io): The open standard this skill follows
