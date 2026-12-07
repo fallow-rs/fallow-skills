@@ -1,7 +1,7 @@
 # Fallow Code Analysis
 
-Fallow gives Claude codebase intelligence for TypeScript and JavaScript
-projects. The skills teach Claude to find unused files, exports and
+Fallow helps Claude keep TypeScript and JavaScript codebases clean without
+reading every line. The skills teach Claude to find unused files, exports and
 dependencies, duplicated code, complex functions, circular dependencies and
 architecture boundary violations, to review a change before a commit or a pull
 request, and to set up code-quality tooling and a CI gate.

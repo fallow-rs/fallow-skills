@@ -1,6 +1,6 @@
 # Fallow
 
-Agent skills and public documentation MCP for [Fallow](https://fallow.tools), codebase intelligence for TypeScript, JavaScript, and Rust. No account is required.
+Agent skills and public documentation MCP for [Fallow](https://fallow.tools): keep TypeScript, JavaScript, and Rust codebases clean without reading every line. No account is required.
 
 ## Skills
 

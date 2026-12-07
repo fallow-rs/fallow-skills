@@ -1,7 +1,8 @@
 # Fallow Code Analysis
 
-Fallow provides local-first codebase intelligence for TypeScript and
-JavaScript.
+Fallow keeps TypeScript and JavaScript codebases clean without reading every
+line: dead code, duplication, architecture rules, import cycles, complexity
+hotspots, styling drift, and PR gates.
 
 ## Install
 

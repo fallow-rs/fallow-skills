@@ -1,7 +1,7 @@
 {
   "name": "fallow",
-  "version": "1.4.230",
-  "description": "Local-first codebase intelligence for TypeScript and JavaScript using fallow",
+  "version": "1.4.231",
+  "description": "Keep TypeScript and JavaScript codebases clean with fallow: dead code, duplication, architecture rules, complexity, and PR gates",
   "author": {
     "name": "Bart Waardenburg",
     "email": "bart@fallow.tools",
