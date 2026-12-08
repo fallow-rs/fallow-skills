@@ -49,7 +49,7 @@ fallow coverage upload-source-maps --dry-run            # print maps and fileNam
 | `--repo <OWNER/REPO>` | string | `$FALLOW_REPO`, then parsed git origin | Repository whose latest cloud runtime facts should be pulled. Slashes are percent-encoded as one route segment. |
 | `--coverage-period <DAYS>` | integer | 30 | Cloud observation window, 1 through 90 days. |
 | `--project-id <ID>` | string | none | Optional project discriminator for monorepos. |
-| `--environment <NAME>` | string | none | Optional environment filter. |
+| `--environment <NAME>` | string | none | Not supported: the command exits 2. Fallow Cloud stores no environment label, and its read covers every origin except test and ci. |
 | `--commit-sha <SHA>` | string | none | Optional advanced filter for a specific observed commit. |
 | `--top <N>` | integer | unset | Show only the top N runtime findings, hot paths, blast-radius entries, and importance entries. Truncation happens before rendering, so it propagates to JSON, human, and cloud-merge output equally. |
 | `--blast-radius` | bool | false | Show the first-class blast-radius section in human output. JSON always includes `runtime_coverage.blast_radius` whenever runtime coverage analysis runs. |
@@ -78,7 +78,8 @@ Under `--production` the evidence block also carries `test_only_reference`. It i
 | `--project-id <OWNER/REPO>` | string | `$GITHUB_REPOSITORY` → `$CI_PROJECT_PATH` → `git remote get-url origin` | Project identifier. |
 | `--git-sha <SHA>` | string | `git rev-parse HEAD` | Commit SHA this inventory is keyed to. Max 64 chars; `[A-Za-z0-9._-]` only. |
 | `--allow-dirty` | bool | `false` | Silence the warning when the working tree has uncommitted changes. |
-| `--exclude-paths <GLOB>` | glob | none | Additional globs to skip (repeatable), applied after the configured fallow ignore rules. |
+| `--include-paths <GLOB>` | glob | none | Upload only files that match these globs (repeatable). Applies to the inventory, caller edges, and routes. Globs match project-relative paths with the rules of config globs; `--exclude-paths` wins over it. |
+| `--exclude-paths <GLOB>` | glob | none | Additional globs to skip (repeatable), applied after the configured fallow ignore rules. Applies to the inventory, caller edges, and routes. |
 | `--path-prefix <PREFIX>` | string | none | Prefix prepended to every emitted `filePath` so inventory matches runtime paths. Required for containerized deployments (runtime reports `/app/src/*` while the walker emits `src/*`). Common values: `/app`, `/workspace`, `/usr/src/app`, `/var/task`, `/home/runner/work/<repo>/<repo>`. Must start with `/`. |
 | `--dry-run` | bool | `false` | Print what would be uploaded and exit. No network call. |
 | `--ignore-upload-errors` | bool | `false` | Treat upload failures as warnings (exit 0). Validation errors still fail hard. |
