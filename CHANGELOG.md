@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- The `fallow-review` skill is shorter. The human walkthrough and the details of a `dependency` decision moved to reference files. The skill reads the lens list from the guide, not from a copy in the skill.
+- The `fallow-cloud-setup` skill starts with the plan command. The check for the `--cloud` flag is gone, because the pinned fallow has the flag. A project on a fallow older than 3.38.0 uses the manual setup.
+
 ### Fixed
 
 - The plugin commit gate audits more forms of a git commit or push. It reads `git` in any letter case (`GIT commit`), with the `.exe` suffix of Git for Windows (`git.exe push`) and as the last part of a path (`/usr/bin/git commit`).
