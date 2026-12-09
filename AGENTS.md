@@ -15,6 +15,12 @@ or public user documentation.
   `--lock cargo-fallow-source-lock.json`.
 - Skills that no lock lists, such as `fallow-review`, belong to this
   repository. The source contract check ignores them.
+- Do not edit `fallow/skills/fallow`, `fallow-setup` or `cargo-fallow` here.
+  Edit the source repository; the sync pull request brings the change.
+- `claude-directory/fallow/` is generated. After a change under
+  `fallow/skills/`, run `python3 scripts/plugin_release.py directory-bundle`.
+- A change under `fallow/` needs a higher version in all four manifests. The
+  pre-commit hook and CI refuse the change without it.
 - Agent-specific interface files may wrap a skill, but must not fork its
   authored instructions.
 - `codex-app/` holds the source of the Fallow app for Codex: an MCP server and
@@ -43,14 +49,19 @@ or public user documentation.
 
 ## Validation
 
-Run:
+Run the checks for the paths that you changed:
+
+| Changed path | Checks |
+|---|---|
+| `fallow/skills/**` | `python3 scripts/validate_skill_frontmatter.py .`, `python3 scripts/plugin_release.py directory-bundle`, `node --test scripts/*.test.mjs` |
+| `codex-app/**` or `agent-view/**` | `(cd codex-app && npm ci && npm run check)` |
+| `claude-mod/**` | `(cd claude-mod && npm ci && npm run check)`; `npm test` there needs Claude Code |
+| `scripts/**` | `node --test scripts/*.test.mjs` and `python3 -m unittest discover -s scripts -p 'test_*.py'` |
+
+CI runs the source contract checks against the pinned commits. Run them
+locally only when you change a lock file or `check-source-contract.mjs`:
 
 ```bash
-node --test scripts/*.test.mjs
-python3 -m unittest discover -s scripts -p 'test_*.py'
-python3 scripts/validate_skill_frontmatter.py .
-(cd codex-app && npm ci && npm run check)
-(cd claude-mod && npm ci && npm run check && npm test)
 FALLOW_SOURCE_DIR=/path/to/pinned/fallow node scripts/check-source-contract.mjs
 CARGO_FALLOW_SOURCE_DIR=/path/to/pinned/cargo-fallow node scripts/check-source-contract.mjs --lock cargo-fallow-source-lock.json
 ```
