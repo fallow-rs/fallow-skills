@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Agent skills for fallow: keep TypeScript and JavaScript codebases clean with dead code, duplication, architecture rules, complexity, PR gates, and Impact summaries",
-    "version": "1.4.242"
+    "version": "1.4.243"
   },
   "plugins": [
     {
@@ -14,7 +14,7 @@
       "displayName": "Fallow Code Analysis",
       "source": "./fallow",
       "description": "Keep TypeScript and JavaScript codebases clean with fallow: dead code, duplication, architecture rules, complexity, PR gates, and Impact summaries",
-      "version": "1.4.242",
+      "version": "1.4.243",
       "author": {
         "name": "Bart Waardenburg",
         "email": "bart@fallow.tools"
