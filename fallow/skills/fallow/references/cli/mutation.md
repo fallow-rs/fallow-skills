@@ -61,7 +61,7 @@ An authored mutant is an edit that you write, for example a retry that skips its
 - Fallow applies each edit only in memory, as a mutant with the operator `authored`. It writes no patch to a file.
 - Read the `authored` section, not `mutants`. Authored mutants do not count in `summary`, `functions`, the score or the exit code.
 - `authored.mutants[].status` is a run status (`killed`, `survived`, ...) or `does_not_apply`. A `survived` entry is behavior that no test protects. Write a test that fails on that edit.
-- For `does_not_apply`, read `reason`: `no-match` and `multiple-matches` (the `find` text must occur exactly once, overlapping matches count), `source-changed`, `parse-error`, `type-error` (with `--typecheck`, also for an edit that a test killed), `not-switchable` (for example an edit of a top-level declaration), `unsupported-file`, `file-skipped`, `out-of-scope` (the scope of the run does not select the file; pass the file as a path unless `mutation.ignore` or `ignorePatterns` excludes it).
+- For `does_not_apply`, read `reason`: `no-match` and `multiple-matches` (the `find` text must occur exactly once, overlapping matches count), `source-changed`, `parse-error`, `type-error` (with `--typecheck`, also for an edit that a test killed), `no-runtime-change` (an edit without a switch host that changes only comments or erasable TypeScript syntax), `not-switchable` (for example an edit of a top-level declaration), `unsupported-file`, `file-skipped`, `out-of-scope` (the scope of the run does not select the file; pass the file as a path unless `mutation.ignore` or `ignorePatterns` excludes it).
 - The report holds `patch_sha256`, never the `find` or `replace` text. `result` holds `mutant_id`, `line`, `column`, `span`, `function`, `killed_by` and `covering_tests` of an applied entry. A repeat run gives the same bytes.
 - `fallow mutation tasks --mutants authored.json` lists each `survived` or `no_coverage` authored mutant as a task with `operator: "authored"` and an `authored` object (`id`, `author`, `intent`). The code comes from the document. Without the document, or with an entry whose `patch_sha256` differs, the task has no code and `stale_reason` is `patch-missing` or `patch-changed`.
 - `fallow mutation inspect <id> --mutants authored.json` takes the entry `id` or the `mutant_id` of an authored mutant.
@@ -203,3 +203,14 @@ fallow mutation --min-score 80 --min-coverage 80 --format json --quiet
 ## Setup timeout
 
 `--setup-timeout <duration>` (default `2m`) sets the wait limit for runner startup, each dry-run test file, and reload. Set `mutation.setupTimeout` in config to persist a longer value such as `"5m"`; `--setup-timeout` takes precedence. Multi-file dry runs reset this timer after each completed test file, while a single hung file still fails at the limit.
+
+## Skipping static mutants
+
+`--ignore-static` (or `mutation.ignoreStatic: true` in config, default `false`) skips covered static mutants without running tests. Pass `--no-ignore-static` on the CLI to run static mutants when `mutation.ignoreStatic` is `true`.
+
+- Skipped static mutants get `status: "pruned"`, `prune_reason: "ignored-static"`, and `static_mutant: true`.
+- They stay out of `summary.score` and `functions[].score`, and leave `completion.status` as `complete`.
+- `summary.ignored_static` reports the skipped static count and is omitted when `0`.
+- `summary.coverage` still counts them as covered because the dry run proved test reach.
+- Uncovered static mutants stay `no_coverage`. Authored mutants (`--mutants`) stay unaffected.
+- `--plan` rejects `--ignore-static` and `--no-ignore-static` with exit code `2` because static mutants require a dry run. `--recheck` rejects both flags and ignores `mutation.ignoreStatic`.
