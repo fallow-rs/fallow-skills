@@ -93,14 +93,14 @@ Parse the JSON to list reported files and exports. This command does not disting
 
 ```yaml
 - name: Dead code check
-  run: npx fallow@3.56.0 dead-code --fail-on-issues --quiet
+  run: npx fallow@3.57.0 dead-code --fail-on-issues --quiet
 ```
 
 ### GitHub Actions: With SARIF Upload
 
 ```yaml
 - name: Fallow analysis
-  run: npx fallow@3.56.0 dead-code --ci > fallow.sarif
+  run: npx fallow@3.57.0 dead-code --ci > fallow.sarif
   continue-on-error: true  # --ci sets --fail-on-issues; continue to upload SARIF even if issues found
 
 - name: Upload SARIF
@@ -189,14 +189,14 @@ Annotations appear as inline warnings on the PR diff. They work with all command
 
 ```yaml
 - name: Check for new dead code
-  run: npx fallow@3.56.0 dead-code --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }} --fail-on-issues
+  run: npx fallow@3.57.0 dead-code --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }} --fail-on-issues
 ```
 
 ### GitHub Actions: Duplication Gate
 
 ```yaml
 - name: Duplication check
-  run: npx fallow@3.56.0 dupes --format json --quiet --threshold 5 --mode mild
+  run: npx fallow@3.57.0 dupes --format json --quiet --threshold 5 --mode mild
 ```
 
 Fails if overall duplication exceeds 5%.
@@ -205,7 +205,7 @@ Fails if overall duplication exceeds 5%.
 
 ```yaml
 - name: Check duplication in changed files
-  run: npx fallow@3.56.0 dupes --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }}
+  run: npx fallow@3.57.0 dupes --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }}
 ```
 
 Only reports duplication in files modified by the PR.
@@ -304,7 +304,7 @@ Computes the health score and compares against saved snapshots. The MR comment i
 fallow:
   image: node:20-slim
   script:
-    - npx fallow@3.56.0 dead-code --fail-on-issues --quiet --format json > fallow-results.json
+    - npx fallow@3.57.0 dead-code --fail-on-issues --quiet --format json > fallow-results.json
   artifacts:
     paths:
       - fallow-results.json
@@ -823,7 +823,7 @@ Codex reads the same PreToolUse shape and runs the same gate script from `.codex
 
 Codex loads project hooks only when the project `.codex/` layer is trusted, and it asks you to review each new or changed hook in `/hooks` before it runs.
 
-Excerpt of the `AGENTS.md` routing block (written for Codex, also read by other agents; the full text is `AGENTS_BLOCK_BODY` in `crates/cli/src/setup_hooks.rs`):
+Excerpt of the `AGENTS.md` routing block (written for Codex, also read by other agents; the template is `crates/cli/src/setup_hooks/agents_block.md`). The block follows the installed gate. With `--strict`, or a strict gate script from an earlier install, it says that a runtime error blocks the commit or push. Otherwise it says that a runtime error does not block. The `audit.gate` hint uses the syntax of the fallow config file of the project:
 
 ```md
 Fallow checks the changed code before each `git commit` and `git push`. In Claude Code and Codex, a PreToolUse hook from `fallow agent install` runs this check and blocks the command when the verdict is `fail`. When no hook runs the gate, run `fallow audit --format json --quiet --explain --gate-marker agent` before each commit and push.
