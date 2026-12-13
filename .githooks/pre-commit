@@ -29,8 +29,8 @@ staged=$(git diff --cached --name-only --diff-filter=ACMRD)
 
 [ -z "$staged" ] && exit 0
 
-manifests_changed=$(printf '%s\n' "$staged" | grep -E '^(fallow/\.codex-plugin/plugin\.json|fallow/\.claude-plugin/plugin\.json|\.claude-plugin/marketplace\.json)$' || true)
-content_changed=$(printf '%s\n' "$staged" | grep -E '^fallow/' || true)
+manifests_changed=$(printf '%s\n' "$staged" | grep -E '^(fallow/\.codex-plugin/plugin\.json|fallow/\.claude-plugin/plugin\.json|fallow-mod/\.claude-plugin/plugin\.json|\.claude-plugin/marketplace\.json)$' || true)
+content_changed=$(printf '%s\n' "$staged" | grep -E '^fallow(-mod)?/' || true)
 
 [ -z "$manifests_changed" ] && [ -z "$content_changed" ] && exit 0
 
@@ -49,8 +49,9 @@ except ReleaseError as error:
     raise SystemExit(1)
 ' 2>&1); then
   echo "pre-commit: $sync_error" >&2
-  echo "All four manifests must carry the same version: fallow/.codex-plugin/plugin.json," >&2
-  echo "fallow/.claude-plugin/plugin.json, and both entries in .claude-plugin/marketplace.json." >&2
+  echo "All plugin manifests must carry the same version: the Claude, Codex and Cursor manifests" >&2
+  echo "of fallow, the manifest of fallow-mod, and the entries in .claude-plugin/marketplace.json." >&2
+  echo "Run python3 scripts/plugin_release.py set-version <version> to set them all." >&2
   exit 1
 fi
 version="$sync_error"
@@ -72,11 +73,11 @@ base_version=$(git show "$base:fallow/.codex-plugin/plugin.json" 2>/dev/null \
 [ -z "$base_version" ] && exit 0
 
 if [ "$version" = "$base_version" ]; then
-  echo "pre-commit: this commit changes plugin content under fallow/ but leaves the" >&2
+  echo "pre-commit: this commit changes plugin content under fallow/ or fallow-mod/ but leaves the" >&2
   echo "version at $version, which is what the base already carries. The release gate" >&2
   echo "compares against the parent commit and will refuse it." >&2
   echo "" >&2
-  echo "Raise the version in all four manifests, then commit again. Deciding the next" >&2
+  echo "Raise the version in all plugin manifests, then commit again. Deciding the next" >&2
   echo "version is yours to make, so this hook will not pick one for you." >&2
   exit 1
 fi

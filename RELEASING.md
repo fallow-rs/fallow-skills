@@ -1,7 +1,8 @@
 # Plugin releases
 
-Fallow uses one explicit semantic version across its Claude marketplace entry,
-Claude manifest, Codex manifest, and Cursor manifest. Keep those versions synchronized so the
+Fallow uses one explicit semantic version across its Claude marketplace entries,
+Claude manifest, Codex manifest, Cursor manifest, and the manifest of the
+`fallow-mod` plugin. Keep those versions synchronized so the
 same source commit identifies the same public plugin release everywhere.
 Claude's `plugin.json` remains the runtime authority. The marketplace copy is
 retained as matching directory metadata and is checked against that authority.

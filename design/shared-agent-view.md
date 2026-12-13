@@ -1,9 +1,9 @@
 # Shared agent view for the Codex app and the Claude Code mod
 
 Status: shared core and the Codex Production section are built. The Claude Code
-hook and status line are built and tested, but do not ship in the plugin yet:
-Codex reads the same `hooks/hooks.json` and refuses the `modules` key (see
-"Compatibility of the `modules` key"). The pane comes in a later release.
+hook and status line ship in the separate `fallow-mod` plugin, because Codex
+refuses the `modules` key in `fallow/hooks/hooks.json` (see "Compatibility of
+the `modules` key"). The pane comes in a later release.
 
 ## Goal
 
@@ -102,12 +102,12 @@ So a component cannot run in both hosts. A view model can.
 **Claude Code mod.**
 
 - `claude-mod/src/fallow-mod.ts` is the hooks module. `npm run build` copies it to
-  `claude-mod/dist/hooks/fallow-mod.ts` and bundles `claude-mod/src/view.ts` with the core into
-  `claude-mod/dist/hooks/fallow-view.mjs`. Claude Code reads a hooks module as source, so the
+  `fallow-mod/hooks/fallow-mod.ts` and bundles `claude-mod/src/view.ts` with the core into
+  `fallow-mod/hooks/fallow-view.mjs`. Claude Code reads a hooks module as source, so the
   module is copied, not bundled.
-- The plan was to name the module under `modules` in `fallow/hooks/hooks.json`, next to the
-  commit gate. Codex refuses that key, so `fallow/hooks/hooks.json` keeps only `hooks`, and the
-  mod waits for a decision on where it ships.
+- The module ships in the `fallow-mod` plugin. Its `hooks/hooks.json` has an empty `hooks`
+  object and the `modules` entry. Only `.claude-plugin/marketplace.json` lists the plugin, so
+  Codex never installs it, and `fallow/hooks/hooks.json` keeps only `hooks`.
 - A `tool.call` hook on `Read`, `Edit` and `Write` of a source file runs
   `fallow inspect --file <path> --cloud --format compact --quiet` after the tool and adds the
   output to the tool result. The budget is 2 s. A failed start, a timeout, a non-zero exit or
@@ -117,8 +117,8 @@ So a component cannot run in both hosts. A view model can.
 
 ## Compatibility of the `modules` key
 
-Checked in a temporary HOME (Claude Code) and a temporary CODEX_HOME (Codex), with a probe plugin
-and with the `fallow` plugin:
+Checked in a temporary HOME (Claude Code) and a temporary CODEX_HOME (Codex). The `modules` key
+in `fallow/hooks/hooks.json`:
 
 | Host | `modules` in `hooks/hooks.json` |
 |---|---|
@@ -129,10 +129,21 @@ and with the `fallow` plugin:
 
 A second hooks file that only the Claude manifest names (`"hooks": "./hooks/mod-hooks.json"` in
 `.claude-plugin/plugin.json`) keeps Codex safe, but Claude Code 2.1.200 then fails to load the
-plugin (`hook-load-failed`). A separate Claude-only plugin avoids both problems.
+plugin (`hook-load-failed`).
 
-Claude Code 2.0.77 and 2.1.100 also refuse the `displayName` key of the `fallow` plugin manifest.
-That is older than this work and does not come from `modules`.
+The separate `fallow-mod` plugin avoids both problems. `claude-mod/scripts/compat-claude.sh`
+installs `fallow` and `fallow-mod` from the marketplace and reads the debug log:
+
+| Host | `fallow` and `fallow-mod` |
+|---|---|
+| Claude Code 2.0.77 | The marketplace does not load: this release refuses the `displayName` and `relevance` keys of the `fallow` entry. That is older than the mod. |
+| Claude Code 2.1.100, 2.1.200, 2.1.250 | The commit gate loads. `fallow-mod` loads with no hook and no error. |
+| Claude Code 2.1.280 | The commit gate loads. The module loads only with `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1`. |
+| Claude Code 2.1.312, 2.1.346 | The commit gate and the module load. |
+| Codex 0.164.0, 0.177.1 | Codex reads `.agents/plugins/marketplace.json`, which lists only `fallow`. `codex plugin add fallow-mod@fallow-skills` gives `not found`. |
+
+`fallow-mod/hooks/hooks.json` must keep the empty `hooks` object. Without it, Claude Code 2.1.100
+logs `Failed to load hooks for fallow-mod`.
 
 ## Tests
 
@@ -143,22 +154,18 @@ That is older than this work and does not come from `modules`.
   release without `--cloud` gives `cli_unsupported`.
 - `claude-mod/test/mod.test.ts`: `claude plugin test` over the `terminal` and `desktop` surfaces
   with a fake `process.run` that gives the fixture text, a non-zero exit, empty output or a
-  timeout. `npm test` in `claude-mod/` stages the plugin with `modules` added to a copy of
-  `hooks.json`, and runs `claude plugin validate` and `claude plugin test`. It needs Claude Code, so CI runs only the typecheck and the build check.
+  timeout. `npm test` in `claude-mod/` copies the `fallow-mod` plugin to a temporary folder,
+  builds the mod into it, and runs `claude plugin validate` and `claude plugin test`. It needs
+  Claude Code, so CI runs only the typecheck, the build and the check that the committed build
+  matches the source.
 
 ## Open questions
 
-1. **Where the mod ships.** Options: a separate Claude-only plugin in the same marketplace, a
-   second hooks file named only in `.claude-plugin/plugin.json` (breaks Claude Code 2.1.200), or
-   `hooks/hooks.json` after Codex accepts unknown keys. Until then, a user can install a plain
-   PostToolUse command hook by hand. `fallow-cloud-setup` has the script and the settings in
-   `references/file-context-hook.md`. It runs the same `fallow inspect --cloud --format compact`
-   command and does not change `hooks/hooks.json`.
-2. **Hook script.** The hand-written PostToolUse script of Fallow Cloud
+1. **Hook script.** The hand-written PostToolUse script of Fallow Cloud
    (`scripts/agent-hooks/fallow-file-context.ts`) does the same job for users without mods.
    Decide when to retire it.
-3. **The pane.** A pane with the file view of the last file that the agent read or edited, in a
+2. **The pane.** A pane with the file view of the last file that the agent read or edited, in a
    later release.
-4. **Sandbox and keychain in Codex.** App calls run outside the Codex sandbox, so the CLI can read
+3. **Sandbox and keychain in Codex.** App calls run outside the Codex sandbox, so the CLI can read
    the keychain and reach Fallow Cloud. A model call inside the sandbox would give `unavailable`
    when the sandbox blocks the network.

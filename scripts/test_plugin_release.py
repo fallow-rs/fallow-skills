@@ -30,8 +30,15 @@ class PluginReleaseTest(unittest.TestCase):
             {
                 "name": "fallow-skills",
                 "metadata": {"version": "1.2.3"},
-                "plugins": [{"name": "fallow", "version": "1.2.3", "source": "./fallow"}],
+                "plugins": [
+                    {"name": "fallow", "version": "1.2.3", "source": "./fallow"},
+                    {"name": "fallow-mod", "version": "1.2.3", "source": "./fallow-mod"},
+                ],
             },
+        )
+        self._write_json(
+            "fallow-mod/.claude-plugin/plugin.json",
+            {"name": "fallow-mod", "version": "1.2.3"},
         )
         self._write_json(
             "fallow/.claude-plugin/plugin.json",
@@ -267,8 +274,8 @@ class PluginReleaseTest(unittest.TestCase):
         self.assertEqual(check_versions(self.root), "2.0.0-beta.1")
         self.assertEqual(stat.S_IMODE(marketplace_path.stat().st_mode), 0o640)
         after = marketplace_path.read_text(encoding="utf-8")
-        self.assertEqual(before.count('"version": "1.2.3"'), 2)
-        self.assertEqual(after.count('"version": "2.0.0-beta.1"'), 2)
+        self.assertEqual(before.count('"version": "1.2.3"'), 3)
+        self.assertEqual(after.count('"version": "2.0.0-beta.1"'), 3)
 
     def test_set_version_refuses_to_hide_existing_drift(self):
         manifest_path = self.root / "fallow/.claude-plugin/plugin.json"
@@ -286,6 +293,28 @@ class PluginReleaseTest(unittest.TestCase):
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
         with self.assertRaisesRegex(ReleaseError, "not synchronized"):
+            check_versions(self.root)
+
+    def test_mod_manifest_version_is_synchronized(self):
+        manifest_path = self.root / "fallow-mod/.claude-plugin/plugin.json"
+        manifest_path.write_text(json.dumps({"name": "fallow-mod", "version": "9.9.9"}), encoding="utf-8")
+
+        with self.assertRaisesRegex(ReleaseError, "not synchronized"):
+            check_versions(self.root)
+
+    def test_set_version_updates_the_mod_manifest(self):
+        set_version(self.root, "2.0.0")
+
+        manifest_path = self.root / "fallow-mod/.claude-plugin/plugin.json"
+        self.assertEqual(json.loads(manifest_path.read_text(encoding="utf-8"))["version"], "2.0.0")
+
+    def test_claude_marketplace_must_list_fallow_and_the_mod(self):
+        marketplace_path = self.root / ".claude-plugin/marketplace.json"
+        marketplace = json.loads(marketplace_path.read_text(encoding="utf-8"))
+        marketplace["plugins"] = marketplace["plugins"][:1]
+        marketplace_path.write_text(json.dumps(marketplace), encoding="utf-8")
+
+        with self.assertRaisesRegex(ReleaseError, "must list the plugins"):
             check_versions(self.root)
 
     def test_set_version_updates_the_cursor_manifest(self):
@@ -332,6 +361,7 @@ class PluginReleaseTest(unittest.TestCase):
                 "fallow/.claude-plugin/plugin.json",
                 "fallow/.codex-plugin/plugin.json",
                 "fallow/.cursor-plugin/plugin.json",
+                "fallow-mod/.claude-plugin/plugin.json",
             )
         }
         replacements = 0

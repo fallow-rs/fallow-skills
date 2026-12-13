@@ -12,9 +12,8 @@ empty output adds nothing, and the tool result stays as it was. A call that adds
 nothing also clears the status line entry, so the entry never names an earlier
 file.
 
-The mod does not ship in the `fallow` plugin yet. Codex reads the same
-`fallow/hooks/hooks.json` and refuses the `modules` key. Codex then loads no
-hook of the plugin, and the commit gate does not run there.
+The mod ships in the separate [`fallow-mod`](../fallow-mod/README.md) plugin.
+That page tells why and how to install it.
 
 ## Layout
 
@@ -23,15 +22,22 @@ src/fallow-mod.ts   The hooks module. The build copies it, because Claude Code r
 src/view.ts         The command, the reading of its result and the status line. Bundled with agent-view/.
 test/mod.test.ts    claude plugin test, over the terminal and desktop surfaces, with a fake process.
 types/              The small part of the mod API that CI type-checks against.
-scripts/            build.mjs and plugin-test.mjs.
+scripts/            build.mjs, plugin-test.mjs and compat-claude.sh.
 ```
 
 ## Develop
 
 ```bash
 npm ci
-npm run check   # typecheck and build into dist/hooks/
+npm run check   # typecheck and build into ../fallow-mod/hooks/
 npm test        # needs Claude Code: stages the plugin, runs claude plugin validate and test
 ```
 
-`CLAUDE_BIN=/path/to/claude npm test` tests another Claude Code build.
+Commit the build output in `fallow-mod/hooks/`. CI rebuilds it and fails on a
+difference. `CLAUDE_BIN=/path/to/claude npm test` tests another Claude Code
+build.
+
+`scripts/compat-claude.sh /path/to/claude` installs `fallow` and `fallow-mod`
+from this marketplace into that Claude Code build, in a temporary `HOME`. It
+prints the hook load lines of the debug log. Use it to check a Claude Code
+release before you change `fallow-mod/hooks/hooks.json`.

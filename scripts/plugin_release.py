@@ -29,7 +29,10 @@ VERSION_FILES = (
     Path("fallow/.claude-plugin/plugin.json"),
     Path("fallow/.codex-plugin/plugin.json"),
     Path("fallow/.cursor-plugin/plugin.json"),
+    Path("fallow-mod/.claude-plugin/plugin.json"),
 )
+# The Claude marketplace lists these plugins in this order. They share one release version.
+CLAUDE_PLUGINS = ("fallow", "fallow-mod")
 UNSUPPORTED_FILES = {".app.json", ".mcp.json"}
 
 
@@ -105,26 +108,30 @@ def _manifest_versions(repo_root: Path) -> tuple[str, ...]:
     marketplace = _load_json(repo_root / VERSION_FILES[0])
     metadata = marketplace.get("metadata")
     plugins = marketplace.get("plugins")
-    if not isinstance(metadata, dict) or not isinstance(plugins, list) or len(plugins) != 1:
-        raise ReleaseError("Claude marketplace must contain metadata and exactly one plugin")
-    plugin_entry = plugins[0]
-    if not isinstance(plugin_entry, dict) or plugin_entry.get("name") != "fallow":
-        raise ReleaseError("Claude marketplace must contain the Fallow plugin")
+    if not isinstance(metadata, dict) or not isinstance(plugins, list):
+        raise ReleaseError("Claude marketplace must contain metadata and a plugin list")
+    names = tuple(entry.get("name") if isinstance(entry, dict) else None for entry in plugins)
+    if names != CLAUDE_PLUGINS:
+        raise ReleaseError(f"Claude marketplace must list the plugins {CLAUDE_PLUGINS}, found {names}")
 
     claude = _load_json(repo_root / VERSION_FILES[1])
     codex = _load_json(repo_root / VERSION_FILES[2])
     cursor = _load_json(repo_root / VERSION_FILES[3])
+    mod = _load_json(repo_root / VERSION_FILES[4])
     if any(manifest.get("name") != "fallow" for manifest in (claude, codex, cursor)):
         raise ReleaseError("Plugin manifests must keep the stable name 'fallow'")
+    if mod.get("name") != "fallow-mod":
+        raise ReleaseError("The mod manifest must keep the stable name 'fallow-mod'")
 
     return tuple(
         _validate_version(version)
         for version in (
             metadata.get("version"),
-            plugin_entry.get("version"),
+            *(entry.get("version") for entry in plugins),
             claude.get("version"),
             codex.get("version"),
             cursor.get("version"),
+            mod.get("version"),
         )
     )
 
@@ -168,7 +175,7 @@ def set_version(repo_root: Path, version: str) -> None:
             rf'\1"{version}"',
             text,
         )
-        expected_count = 2 if relative_path == VERSION_FILES[0] else 1
+        expected_count = 1 + len(CLAUDE_PLUGINS) if relative_path == VERSION_FILES[0] else 1
         if count != expected_count:
             raise ReleaseError(
                 f"Expected {expected_count} version field(s) in {relative_path}, found {count}"

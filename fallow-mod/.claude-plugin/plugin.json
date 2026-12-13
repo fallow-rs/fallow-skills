@@ -1,0 +1,13 @@
+{
+  "name": "fallow-mod",
+  "version": "1.4.287",
+  "description": "Fallow mod for Claude Code: after a Read, Edit or Write of a source file, add the fallow file view to the tool result and the status line",
+  "author": {
+    "name": "Bart Waardenburg",
+    "email": "bart@fallow.tools"
+  },
+  "homepage": "https://fallow.tools",
+  "repository": "https://github.com/fallow-rs/fallow-skills",
+  "license": "MIT",
+  "keywords": ["fallow", "code-health", "runtime-coverage", "claude-code-mod"]
+}

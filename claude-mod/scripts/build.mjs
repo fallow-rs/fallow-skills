@@ -1,4 +1,6 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -6,8 +8,28 @@ import { build } from "esbuild";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = join(here, "..");
-// Not in fallow/hooks/ yet: Codex reads the same hooks.json and refuses the `modules` key.
-const DEFAULT_OUTPUT = join(source, "dist", "hooks");
+// The mod ships in its own Claude-only plugin. Codex reads `fallow/hooks/hooks.json` and refuses the `modules` key.
+const DEFAULT_OUTPUT = join(source, "..", "fallow-mod", "hooks");
+const BANNER = "// Built from claude-mod/ in fallow-rs/fallow-skills. Do not edit; run `npm run build`.";
+
+/**
+ * Writes `fallow-view.d.mts` next to the bundle. `claude plugin validate --strict` type-checks
+ * `fallow-mod.ts`, and an import of `fallow-view.mjs` without types fails that check.
+ */
+const writeViewTypes = async (outdir) => {
+  const declarations = await mkdtemp(join(tmpdir(), "fallow-mod-types-"));
+  try {
+    const tsc = join(source, "node_modules", ".bin", "tsc");
+    const args = ["-p", join(source, "tsconfig.json"), "--noEmit", "false", "--declaration", "--emitDeclarationOnly"];
+    const result = spawnSync(tsc, [...args, "--rootDir", join(source, ".."), "--outDir", declarations], { stdio: "inherit" });
+    if (result.status !== 0) throw new Error("tsc could not write the declarations of view.ts");
+    const types = await readFile(join(declarations, "claude-mod", "src", "view.d.ts"), "utf8");
+    if (/^\s*(import|export .* from)\b/m.test(types)) throw new Error("view.d.ts must not import other files");
+    await writeFile(join(outdir, "fallow-view.d.mts"), `${BANNER}\n${types}`);
+  } finally {
+    await rm(declarations, { recursive: true, force: true });
+  }
+};
 
 /**
  * Writes the mod into a hooks folder. Claude Code reads the hooks module as source: `register` and
@@ -25,15 +47,16 @@ export const buildMod = async (outdir = DEFAULT_OUTPUT) => {
     target: "es2022",
     outfile: join(outdir, "fallow-view.mjs"),
     legalComments: "none",
-    banner: { js: "// Built from claude-mod/ in fallow-rs/fallow-skills. Do not edit; run `npm run build`." },
+    banner: { js: BANNER },
     logLevel: "warning",
   });
   const mod = await readFile(join(source, "src", "fallow-mod.ts"), "utf8");
   if (!mod.includes('from "./view.ts"')) throw new Error("fallow-mod.ts must import ./view.ts");
   await writeFile(
     join(outdir, "fallow-mod.ts"),
-    `// Built from claude-mod/ in fallow-rs/fallow-skills. Do not edit; run \`npm run build\`.\n${mod.replace('from "./view.ts"', 'from "./fallow-view.mjs"')}`,
+    `${BANNER}\n${mod.replace('from "./view.ts"', 'from "./fallow-view.mjs"')}`,
   );
+  await writeViewTypes(outdir);
   console.log(`Built the Fallow mod into ${outdir}`);
 };
 

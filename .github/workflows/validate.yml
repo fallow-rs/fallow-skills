@@ -266,7 +266,7 @@ jobs:
             exit 0
           fi
           if git diff --quiet "$BASE_SHA" "$GITHUB_SHA" -- \
-            fallow .claude-plugin/marketplace.json .cursor-plugin/marketplace.json; then
+            fallow fallow-mod .claude-plugin/marketplace.json .cursor-plugin/marketplace.json; then
             echo "No public plugin content changed."
             exit 0
           fi
@@ -325,16 +325,21 @@ jobs:
           npx --yes "@anthropic-ai/mcpb@$(node -p 'require("./codex-app/package.json").config.mcpbForChecks')" \
             validate "$unpacked/manifest.json"
 
-      # The Claude Code mod reads the same agent-view core as the app. It does not ship in the
-      # plugin yet, so CI type-checks and builds it. `npm test` in claude-mod needs Claude Code
-      # (`claude plugin test`), so it runs locally, not here.
+      # The Claude Code mod reads the same agent-view core as the app. The build writes it into
+      # the `fallow-mod` plugin, so CI checks that the committed build matches the source.
+      # `npm test` in claude-mod needs Claude Code (`claude plugin test`), so it runs locally.
       - name: Install the Fallow mod toolchain
         working-directory: claude-mod
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Typecheck and build the Fallow mod
         working-directory: claude-mod
-        run: npm run check
+        run: |
+          npm run check
+          git diff --exit-code -- ../fallow-mod || {
+            echo "::error::fallow-mod/hooks is out of date. Run npm run build in claude-mod and commit the result."
+            exit 1
+          }
 
       - name: Read pinned Fallow source revision
         id: source-lock
