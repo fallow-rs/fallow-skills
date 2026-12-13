@@ -42,7 +42,7 @@ jobs:
       # CI checks that these builds match codex-app/ and claude-mod/.
       generated-paths: '^(?:fallow/codex-app/|fallow-mod/hooks/fallow-(?:mod\.ts|view\.mjs|view\.d\.mts)$)'
       # Each content change raises the version in these files.
-      manifest-paths: '^(?:\.claude-plugin/marketplace\.json|fallow/\.(?:claude|codex)-plugin/plugin\.json|fallow-mod/\.claude-plugin/plugin\.json)$'
+      manifest-paths: '^(?:\.claude-plugin/marketplace\.json|fallow/\.(?:claude|codex|cursor)-plugin/plugin\.json|fallow-mod/\.claude-plugin/plugin\.json|claude-directory/fallow/\.claude-plugin/plugin\.json)$'
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

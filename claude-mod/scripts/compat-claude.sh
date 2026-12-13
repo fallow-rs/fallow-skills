@@ -16,8 +16,13 @@ export ANTHROPIC_API_KEY=sk-compat-check ANTHROPIC_BASE_URL=http://127.0.0.1:9
 
 cd "$home" || exit 1
 echo "== $("$claude" --version 2>&1 | head -1)"
+failed=0
 step() {
-  "$claude" plugin "$@" > "$home/step.log" 2>&1 || { echo "FAILED: claude plugin $*"; tail -5 "$home/step.log"; }
+  "$claude" plugin "$@" > "$home/step.log" 2>&1 || {
+    echo "FAILED: claude plugin $*"
+    tail -5 "$home/step.log"
+    failed=1
+  }
 }
 step marketplace add "$repo"
 step install fallow@fallow-skills
@@ -30,3 +35,6 @@ cat "$home/run.log" "$home/.claude/debug/"*.txt 2>/dev/null \
 cat "$home/run.log" "$home/.claude/debug/"*.txt 2>/dev/null \
   | grep -E 'Loading hooks from plugin|hooks module fallow|Registered [0-9]+ hooks' \
   | sed -E 's/^[0-9TZ:.-]+ //' | sort -u
+
+# A failed setup step fails the check, also when the debug log looks good.
+exit "$failed"

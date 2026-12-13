@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- The marketplace lists a second plugin for Claude Code: `fallow-mod`. After a `Read`, `Edit` or `Write` of a source file, the mod adds the output of `fallow inspect --file <path> --cloud --format compact` to the tool result and to the status line. The mod loads in Claude Code 2.1.312 and later. Codex does not list the plugin, so the commit gate of `fallow` stays in use there.
+- The marketplace lists a second plugin for Claude Code: `fallow-mod`. After a `Read`, `Edit` or `Write` of a source file, the mod adds the output of `fallow inspect --file <path> --cloud --format compact` to the tool result. The status line shows a summary of that output. The mod loads in Claude Code 2.1.312 and later. Codex does not list the plugin, so the commit gate of `fallow` stays in use there.
 
 ### Changed
 

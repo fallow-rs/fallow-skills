@@ -16,7 +16,11 @@ function. The mod also sets a status line entry, for example
 ```
 
 The mod needs the `fallow` CLI on the `PATH` and Claude Code 2.1.312 or later.
-An earlier Claude Code installs the plugin but does not load the mod.
+Claude Code 2.1.280 loads the mod only with `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1`.
+Claude Code 2.1.100 to 2.1.250 install the plugin but do not load the mod.
+The compatibility table in
+[`design/shared-agent-view.md`](../design/shared-agent-view.md#compatibility-of-the-modules-key)
+lists each checked release.
 
 ## Why a separate plugin
 

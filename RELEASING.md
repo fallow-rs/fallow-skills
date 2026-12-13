@@ -14,7 +14,10 @@ retained as matching directory metadata and is checked against that authority.
 
    ```bash
    python3 scripts/plugin_release.py set-version 1.2.0
+   python3 scripts/plugin_release.py directory-bundle
    ```
+
+   The second command writes the new version into `claude-directory/fallow/`.
 
 3. Review the manifest diff and validate the package:
 

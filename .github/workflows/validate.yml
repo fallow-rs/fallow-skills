@@ -336,10 +336,12 @@ jobs:
         working-directory: claude-mod
         run: |
           npm run check
-          git diff --exit-code -- ../fallow-mod || {
+          # The status also lists a build file that is not committed.
+          if [ -n "$(git status --porcelain --untracked-files=all -- ../fallow-mod)" ]; then
+            git status --short --untracked-files=all -- ../fallow-mod
             echo "::error::fallow-mod/hooks is out of date. Run npm run build in claude-mod and commit the result."
             exit 1
-          }
+          fi
 
       - name: Read pinned Fallow source revision
         id: source-lock
