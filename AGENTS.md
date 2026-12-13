@@ -19,8 +19,9 @@ or public user documentation.
   Edit the source repository; the sync pull request brings the change.
 - `claude-directory/fallow/` is generated. After a change under
   `fallow/skills/`, run `python3 scripts/plugin_release.py directory-bundle`.
-- A change under `fallow/` needs a higher version in all four manifests. The
-  pre-commit hook and CI refuse the change without it.
+- A change under `fallow/` or `fallow-mod/` needs a higher version in all plugin
+  manifests. `python3 scripts/plugin_release.py set-version <version>` sets them.
+  The pre-commit hook and CI refuse the change without it.
 - Agent-specific interface files may wrap a skill, but must not fork its
   authored instructions.
 - `codex-app/` holds the source of the Fallow app for Codex: an MCP server and
@@ -32,10 +33,13 @@ or public user documentation.
   Code mod share: contracts, normalization, the view model of
   `fallow inspect --cloud`, and one fixture set. It imports no `node:` module.
   `npm test` in `codex-app/` runs its tests.
-- `claude-mod/` holds the source of the Fallow mod for Claude Code. It does not
-  ship in the plugin yet, because Codex refuses the `modules` key in
-  `fallow/hooks/hooks.json`. `npm test` there needs Claude Code; it runs
-  `claude plugin validate` and `claude plugin test` on a staged copy.
+- `claude-mod/` holds the source of the Fallow mod for Claude Code. `npm run
+  build` there writes the mod into `fallow-mod/hooks/`, which is committed. CI
+  rebuilds it and fails on a difference. The mod ships in the separate
+  `fallow-mod` plugin, which only the Claude marketplace lists: Codex refuses
+  the `modules` key and would then drop the commit gate of `fallow`. Never add
+  `modules` to `fallow/hooks/hooks.json`. `npm test` there needs Claude Code; it
+  runs `claude plugin validate` and `claude plugin test` on a staged copy.
 - `executor-apps/` holds the Executor apps for Fallow (`fallow` for
   zero-account skills and public docs MCP, and `fallow-cloud` for the hosted
   Fallow Cloud MCP server). See `executor-apps/README.md`.

@@ -37,6 +37,15 @@ Fallow. **Fix with Claude** sends the findings that you select to the
 conversation. The app needs Node.js 20 or later. It runs the fallow CLI on your
 machine, so your code stays local.
 
+The separate `fallow-mod` plugin adds the Fallow mod for Claude Code 2.1.312 or
+later. After each read or edit of a source file, it adds the fallow findings of
+that file to the tool result and the status line. See
+[fallow-mod/README.md](fallow-mod/README.md).
+
+```bash
+/plugin install fallow-mod@fallow-skills
+```
+
 In Claude Desktop, open **Customize**, then **Plugins**, add the
 `fallow-rs/fallow-skills` marketplace, and install **Fallow Code Analysis**.
 Each [release](https://github.com/fallow-rs/fallow-skills/releases) also has a

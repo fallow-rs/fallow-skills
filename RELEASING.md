@@ -1,7 +1,8 @@
 # Plugin releases
 
-Fallow uses one explicit semantic version across its Claude marketplace entry,
-Claude manifest, Codex manifest, and Cursor manifest. Keep those versions synchronized so the
+Fallow uses one explicit semantic version across its Claude marketplace entries,
+Claude manifest, Codex manifest, Cursor manifest, and the manifest of the
+`fallow-mod` plugin. Keep those versions synchronized so the
 same source commit identifies the same public plugin release everywhere.
 Claude's `plugin.json` remains the runtime authority. The marketplace copy is
 retained as matching directory metadata and is checked against that authority.
@@ -13,7 +14,10 @@ retained as matching directory metadata and is checked against that authority.
 
    ```bash
    python3 scripts/plugin_release.py set-version 1.2.0
+   python3 scripts/plugin_release.py directory-bundle
    ```
+
+   The second command writes the new version into `claude-directory/fallow/`.
 
 3. Review the manifest diff and validate the package:
 
