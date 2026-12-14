@@ -30,7 +30,7 @@ const UNPINNED = new RegExp(
 );
 /** These flags run an installed copy and download nothing. */
 const NO_DOWNLOAD = /\s--no(?:-install)?(?![\w-])/u;
-const PINNED = /\bfallow@(\d+\.\d+\.\d+)\b/gu;
+const PINNED = /(?<![A-Za-z0-9_./-])fallow@(\d+\.\d+\.\d+)(?![\w.-])/gu;
 const IMAGE = /\.(png|jpe?g|gif|webp|ico)$/u;
 const pluginRoot = fileURLToPath(plugin);
 const pluginFiles = (dir) =>
@@ -71,16 +71,52 @@ test("no file in the plugin runs the fallow package without an exact version", (
   assert.deepEqual(found, [], "the Claude plugin directory refuses an unpinned launcher");
 });
 
-test("the companion's own pins name the fallow release that the app runs through npx", () => {
-  const source = readFileSync(new URL("../codex-app/src/server/fallow-cli.ts", import.meta.url), "utf8");
-  const [, npxVersion] = /FALLOW_NPX_VERSION = "(\d+\.\d+\.\d+)"/u.exec(source) ?? [];
-  assert.ok(npxVersion, "FALLOW_NPX_VERSION is missing");
-  const companionOwned = [".cursor-plugin/plugin.json", ...pluginFiles(join(pluginRoot, "skills", "fallow-cloud-setup"))
-    .map((path) => relative(pluginRoot, path))];
-  for (const file of companionOwned) {
-    const pins = [...readFileSync(join(pluginRoot, file), "utf8").matchAll(PINNED)].map((match) => match[1]);
-    assert.ok(pins.every((pin) => pin === npxVersion), `${file} pins ${pins.join(", ")}, not ${npxVersion}`);
+test("every fallow@X.Y.Z pin across the plugin, directory bundle, and README matches source-lock.json", () => {
+  const lock = JSON.parse(readFileSync(new URL("../source-lock.json", import.meta.url), "utf8"));
+  const pinned = lock.fallowVersion;
+  assert.match(pinned, /^\d+\.\d+\.\d+$/u, "source-lock.json must declare an exact fallowVersion");
+
+  const cliSource = readFileSync(new URL("../codex-app/src/server/fallow-cli.ts", import.meta.url), "utf8");
+  assert.match(
+    cliSource,
+    /source-lock\.json/u,
+    "codex-app/src/server/fallow-cli.ts must read FALLOW_NPX_VERSION from source-lock.json",
+  );
+
+  const builtServer = readFileSync(new URL("codex-app/server.mjs", plugin), "utf8");
+  assert.ok(
+    builtServer.includes(`"${pinned}"`),
+    `fallow/codex-app/server.mjs does not carry fallowVersion ${pinned}; run npm run build in codex-app`,
+  );
+
+  for (const file of pluginFiles(pluginRoot)) {
+    const pins = [...readFileSync(file, "utf8").matchAll(PINNED)].map((match) => match[1]);
+    assert.ok(
+      pins.every((pin) => pin === pinned),
+      `${relative(pluginRoot, file)} pins ${pins.join(", ")}, not ${pinned}`,
+    );
   }
+
+  const directoryRoot = fileURLToPath(directory);
+  for (const file of pluginFiles(directoryRoot)) {
+    const pins = [...readFileSync(file, "utf8").matchAll(PINNED)].map((match) => match[1]);
+    assert.ok(
+      pins.every((pin) => pin === pinned),
+      `claude-directory/fallow/${relative(directoryRoot, file)} pins ${pins.join(", ")}, not ${pinned}`,
+    );
+  }
+
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const readmePins = [...readme.matchAll(PINNED)].map((match) => match[1]);
+  assert.ok(readmePins.length > 0, "README.md must document the pinned Cursor MCP package");
+  assert.ok(
+    readmePins.every((pin) => pin === pinned),
+    `README.md pins ${readmePins.join(", ")}, not ${pinned}`,
+  );
+  assert.ok(
+    readme.includes(`badge/fallow-v${pinned}-orange`),
+    `README.md badge does not match fallowVersion ${pinned}`,
+  );
 });
 
 const directory = new URL("../claude-directory/fallow/", import.meta.url);

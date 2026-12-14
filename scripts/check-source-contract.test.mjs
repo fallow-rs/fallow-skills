@@ -48,10 +48,11 @@ const skillEntry = (name) => ({
 const writeLock = (repositoryRoot, lock) =>
   write(repositoryRoot, "source-lock.json", `${JSON.stringify(lock, null, 2)}\n`);
 
-const lockFor = (names) => ({
+const lockFor = (names, fallowVersion = "3.45.0") => ({
   schemaVersion: 2,
   repository: "https://github.com/fallow-rs/fallow",
   commit: COMMIT,
+  fallowVersion,
   skills: names.map(skillEntry),
 });
 
@@ -198,19 +199,24 @@ test("rejects skill entries that share or nest a target root", async (t) => {
   await assert.rejects(validate(input), /overlap/u);
 });
 
-test("expects each download-and-run form of fallow pinned to the source package version", async (t) => {
+test("expects each download-and-run form of fallow pinned to source-lock fallowVersion", async (t) => {
   const input = await fixture(t);
-  await write(input.sourceDir, "npm/fallow/package.json", JSON.stringify({ name: "fallow", version: "3.45.0" }));
   await write(input.sourceDir, "npm/fallow/skills/fallow/references/guide.md", "Run `npx fallow audit`.\n");
   await write(input.repositoryRoot, "fallow/skills/fallow/references/guide.md", "Run `npx fallow audit`.\n");
+  await assert.rejects(validate(input), /public skill content drift: references\/guide\.md/u);
+
+  // Stale pin that does not match source-lock.json fallowVersion (3.45.0) is rejected.
+  await write(input.repositoryRoot, "fallow/skills/fallow/references/guide.md", "Run `npx fallow@3.44.0 audit`.\n");
   await assert.rejects(validate(input), /public skill content drift: references\/guide\.md/u);
 
   await write(input.repositoryRoot, "fallow/skills/fallow/references/guide.md", "Run `npx fallow@3.45.0 audit`.\n");
   await validate(input);
 
-  // A release raises the source version before the next sync. The pinned copy must not drift.
-  await write(input.sourceDir, "npm/fallow/package.json", JSON.stringify({ name: "fallow", version: "3.45.0" }));
-  await validate(input);
+  // A missing or invalid fallowVersion in source-lock.json is rejected.
+  const badLock = lockFor(RELEASED);
+  delete badLock.fallowVersion;
+  await writeLock(input.repositoryRoot, badLock);
+  await assert.rejects(validate(input), /Invalid public source lock/u);
 });
 
 test("rejects an unsupported transform", async (t) => {

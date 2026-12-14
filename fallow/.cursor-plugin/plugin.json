@@ -1,7 +1,7 @@
 {
   "name": "fallow",
   "displayName": "Fallow Code Analysis",
-  "version": "1.4.289",
+  "version": "1.4.290",
   "description": "Keep TypeScript and JavaScript codebases clean with fallow: dead code, duplication, architecture rules, complexity, PR gates, and Impact summaries",
   "author": {
     "name": "Bart Waardenburg",
@@ -31,7 +31,7 @@
   "mcpServers": {
     "fallow": {
       "command": "npx",
-      "args": ["--yes", "--prefix", "${userHome}", "--package", "fallow@3.49.0", "fallow-mcp"]
+      "args": ["--yes", "--prefix", "${userHome}", "--package", "fallow@3.58.0", "fallow-mcp"]
     }
   }
 }

@@ -8,8 +8,13 @@ or public user documentation.
 
 - Skill content lives under `fallow/skills/`.
 - Each skill listed in `source-lock.json` follows the pinned public product
-  contract. The lock has one entry per released Fallow skill. Each entry has a
-  source root, a target root, and transforms.
+  contract. The lock declares `commit` (the Fallow source commit),
+  `fallowVersion` (the published `fallow` npm release pinned across every
+  launcher and `codex-app`), and one entry per released Fallow skill with a
+  source root, a target root, and transforms. Use
+  `python3 scripts/plugin_release.py set-fallow-version <version>` followed by
+  `(cd codex-app && npm run build)` and
+  `python3 scripts/plugin_release.py directory-bundle` to update `fallowVersion`.
 - `cargo-fallow-source-lock.json` pins the `cargo-fallow` skill from
   `fallow-rs/cargo-fallow` in the same shape. Run the check with
   `--lock cargo-fallow-source-lock.json`.

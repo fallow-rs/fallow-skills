@@ -35,6 +35,17 @@ const buildApp = async () => {
     .replace("/* APP_SCRIPT */", () => script.replace(/<\/script/gi, "<\\/script"));
 };
 
+/** Strips everything except `fallowVersion` from `source-lock.json` so skill-commit syncs do not dirty `server.mjs`. */
+const lockVersionPlugin = {
+  name: "source-lock-fallow-version",
+  setup(pluginBuild) {
+    pluginBuild.onLoad({ filter: /source-lock\.json$/ }, async (args) => {
+      const { fallowVersion } = JSON.parse(await readFile(args.path, "utf8"));
+      return { contents: JSON.stringify({ fallowVersion }), loader: "json" };
+    });
+  },
+};
+
 const buildServer = (output) =>
   build({
     entryPoints: [join(source, "src", "server", "index.ts")],
@@ -45,6 +56,7 @@ const buildServer = (output) =>
     mainFields: ["module", "main"],
     target: "node20",
     outfile: join(output, "server.mjs"),
+    plugins: [lockVersionPlugin],
     // Not minified: the Claude plugin directory scans the bundle and sends packed code to a reviewer.
     legalComments: "none",
     banner: {

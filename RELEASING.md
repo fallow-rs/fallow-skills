@@ -27,21 +27,32 @@ retained as matching directory metadata and is checked against that authority.
    python3 scripts/plugin_release.py package --expected-version 1.2.0
    ```
 
-4. Commit the version and content changes together. Merge them before tagging.
-5. Create and push a signed tag on the merged commit:
+4. Commit the version and content changes together. Merge them to `main`.
+
+## Release publication
+
+The `Validate` workflow publishes a GitHub Release with
+`fallow-plugin-<version>-openai.zip` and `fallow-app-<version>.mcpb` whenever
+any of these events passes validation on `main`:
+
+1. A merge to `main` advances `fallowVersion` in `source-lock.json` (for
+   example, the release sync pull request opened by `fallow-rs/fallow` after a
+   Fallow release is live on npm).
+2. A maintainer runs `Validate` with `workflow_dispatch` on `main` and sets
+   `publish_release: true` (for standalone plugin releases that do not change
+   `fallowVersion`).
+3. A maintainer pushes a signed tag `v<version>` pointing to `main`:
 
    ```bash
    git tag -s v1.2.0 -m "v1.2.0"
    git push origin v1.2.0
    ```
 
-The tag workflow refuses a tag that does not match every manifest version. A
+The workflow refuses a tag that does not match every manifest version. A
 plugin-content pull request also fails unless its version has higher semantic
-precedence than the base branch. A valid tag must point to `main`. The workflow
-then creates a GitHub release with
-`fallow-plugin-1.2.0-openai.zip` attached. An existing asset is compared
-byte-for-byte on workflow retries and is never silently replaced.
-Prerelease versions such as `1.2.0-rc.1` create GitHub prereleases.
+precedence than the base branch. An existing release asset is compared
+byte-for-byte on workflow retries and is never silently replaced. Prerelease
+versions such as `1.2.0-rc.1` create GitHub prereleases.
 
 ## Anthropic
 
@@ -101,9 +112,20 @@ note after 20 seconds.
 
 ### Pinned npx release
 
-`FALLOW_NPX_VERSION` in `codex-app/src/server/fallow-cli.ts` is the exact fallow
-release that the `npx` source downloads. The directory refuses an unpinned
-launcher. Raise it to a tested fallow release, then rebuild the app.
+`fallowVersion` in `source-lock.json` is the single source of truth for the
+published `fallow` npm release that every launcher in this repository pins.
+`codex-app/src/server/fallow-cli.ts` imports `fallowVersion` from
+`source-lock.json`, and `Validate` checks every skill, the Cursor manifest,
+`README.md`, and the built `fallow/codex-app/server.mjs` against it.
+
+To raise the pinned Fallow release by hand:
+
+```bash
+python3 scripts/plugin_release.py set-fallow-version <version>
+(cd codex-app && npm run build)
+python3 scripts/plugin_release.py directory-bundle
+python3 scripts/plugin_release.py check-fallow-version
+```
 
 ## OpenAI
 

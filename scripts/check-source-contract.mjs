@@ -106,27 +106,21 @@ export const stripUnsupportedMetadata = (content) => {
 /**
  * A download-and-run form of the fallow package without a version. The vendor
  * step of fallow (`scripts/vendor-skills.mjs`) pins each one in the skills of
- * `npm/fallow/skills` to the version of the npm package that ships the skill,
+ * `npm/fallow/skills` to `source-lock.json`'s published `fallowVersion`,
  * because the Claude plugin directory refuses skill text that runs an unpinned
  * package. `--no` and `--no-install` forms run an installed copy and download
- * nothing. The comparison ignores the pinned version, so a release does not
- * make the copy drift.
+ * nothing.
  */
 const LAUNCHER = /\b(npx(?: --yes| -y)?|pnpm dlx|bunx|yarn dlx) fallow(?![@\w./-])/gu;
-const PINNED_LAUNCHER = /\b(npx(?: --yes| -y)?|pnpm dlx|bunx|yarn dlx) fallow@\d+\.\d+\.\d+(?![\w.-])/gu;
+const EXACT_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
 const PINNED_SOURCE_ROOT = "npm/fallow/skills/";
 
-const hasUnpinnedLauncher = (content) => {
-  LAUNCHER.lastIndex = 0;
-  return LAUNCHER.test(content);
-};
+const pinLaunchers = (content, version) => content.replace(LAUNCHER, `$1 fallow@${version}`);
 
-const unpinLaunchers = (content) => content.replace(PINNED_LAUNCHER, "$1 fallow");
-
-const matchesSource = (path, source, target, skill) => {
+const matchesSource = (path, source, target, skill, fallowVersion) => {
   const expected = skill.transforms[path] === undefined ? source : stripUnsupportedMetadata(source);
   if (!skill.sourceRoot.startsWith(PINNED_SOURCE_ROOT)) return expected === target;
-  return !hasUnpinnedLauncher(target) && unpinLaunchers(target) === unpinLaunchers(expected);
+  return pinLaunchers(expected, fallowVersion) === target;
 };
 
 const isPlainObject = (value) =>
@@ -170,11 +164,14 @@ const isValidSkillEntry = (skill) =>
  * pinned repository. Skills that no lock lists belong to this repository.
  */
 export const parseSourceLock = (lock, repository = SOURCE_LOCKS[LOCK_PATH].repository) => {
+  const needsFallowVersion = repository === SOURCE_LOCKS[LOCK_PATH].repository;
   if (
     !isPlainObject(lock) ||
     lock.schemaVersion !== LOCK_SCHEMA_VERSION ||
     lock.repository !== repository ||
     !COMMIT_PATTERN.test(lock.commit ?? "") ||
+    (needsFallowVersion &&
+      (typeof lock.fallowVersion !== "string" || !EXACT_VERSION.test(lock.fallowVersion))) ||
     !Array.isArray(lock.skills) ||
     lock.skills.length === 0 ||
     !lock.skills.every(isValidSkillEntry)
@@ -228,7 +225,7 @@ const assertEveryReleasedSkillListed = async (sourceDir, skills, lockPath) => {
   }
 };
 
-const validateSkill = async (repositoryRoot, sourceDir, skill) => {
+const validateSkill = async (repositoryRoot, sourceDir, skill, fallowVersion) => {
   const contained = (root, relativeRoot, side) =>
     validateContainedRoot(root, relativeRoot).catch((error) => {
       throw new Error(
@@ -250,7 +247,7 @@ const validateSkill = async (repositoryRoot, sourceDir, skill) => {
   for (const path of sourceFiles) {
     const source = await readFile(join(sourceRoot, path), "utf8");
     const target = await readFile(join(targetRoot, path), "utf8");
-    if (!matchesSource(path, source, target, skill)) {
+    if (!matchesSource(path, source, target, skill, fallowVersion)) {
       throw new Error(`${skill.name}: public skill content drift: ${path}`);
     }
   }
@@ -311,10 +308,10 @@ export const validateSourceContract = async ({
   await assertEveryReleasedSkillListed(sourceDir, lock.skills, lockPath);
   const skills = [];
   for (const skill of lock.skills) {
-    skills.push(await validateSkill(repositoryRoot, sourceDir, skill));
+    skills.push(await validateSkill(repositoryRoot, sourceDir, skill, lock.fallowVersion));
   }
   await validatePublicFiles(repositoryRoot, publicFiles);
-  return { commit: lock.commit, skills };
+  return { commit: lock.commit, fallowVersion: lock.fallowVersion, skills };
 };
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
