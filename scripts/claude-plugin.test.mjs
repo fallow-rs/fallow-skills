@@ -30,7 +30,7 @@ const UNPINNED = new RegExp(
 );
 /** These flags run an installed copy and download nothing. */
 const NO_DOWNLOAD = /\s--no(?:-install)?(?![\w-])/u;
-const PINNED = /\bfallow@(\d+\.\d+\.\d+)\b/gu;
+const PINNED = /(?<![A-Za-z0-9_./-])fallow@(\d+\.\d+\.\d+)(?![\w.-])/gu;
 const IMAGE = /\.(png|jpe?g|gif|webp|ico)$/u;
 const pluginRoot = fileURLToPath(plugin);
 const pluginFiles = (dir) =>

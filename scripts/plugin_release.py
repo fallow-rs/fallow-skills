@@ -38,7 +38,7 @@ SOURCE_LOCK = Path("source-lock.json")
 CURSOR_MANIFEST = Path("fallow/.cursor-plugin/plugin.json")
 README_FILE = Path("README.md")
 EXACT_RELEASE = re.compile(r"^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$")
-PINNED_FALLOW = re.compile(r"\bfallow@(\d+\.\d+\.\d+)\b")
+PINNED_FALLOW = re.compile(r"(?<![A-Za-z0-9_./-])fallow@(\d+\.\d+\.\d+)(?![\w.-])")
 README_BADGE = re.compile(r'(badge/fallow-v|alt="fallow v)(\d+\.\d+\.\d+)')
 SERVER_NPX_VERSION = re.compile(r'\bfallowVersion\s*:\s*"(\d+\.\d+\.\d+)"|\bFALLOW_NPX_VERSION\s*=\s*"(\d+\.\d+\.\d+)"')
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}

@@ -412,7 +412,10 @@ class PluginReleaseTest(unittest.TestCase):
                 },
             },
         )
-        self._write("fallow/skills/fallow/SKILL.md", "Run `npx fallow@3.49.0 audit`.\n")
+        self._write(
+            "fallow/skills/fallow/SKILL.md",
+            "Run `npx fallow@3.49.0 audit`, not `cargo-fallow@0.2.0` or `fallow-rs/fallow@3.52.0`.\n",
+        )
         self._write("fallow/skills/fallow-cloud-setup/SKILL.md", "Run `npx fallow@3.45.0 coverage`.\n")
         self._write(
             "README.md",
@@ -429,7 +432,10 @@ class PluginReleaseTest(unittest.TestCase):
             json.loads((self.root / "source-lock.json").read_text(encoding="utf-8"))["fallowVersion"],
             "3.58.0",
         )
-        self.assertIn("fallow@3.58.0", (self.root / "fallow/skills/fallow/SKILL.md").read_text(encoding="utf-8"))
+        skill_text = (self.root / "fallow/skills/fallow/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("npx fallow@3.58.0 audit", skill_text)
+        self.assertIn("cargo-fallow@0.2.0", skill_text)
+        self.assertIn("fallow-rs/fallow@3.52.0", skill_text)
         self.assertIn(
             "fallow@3.58.0",
             (self.root / "fallow/skills/fallow-cloud-setup/SKILL.md").read_text(encoding="utf-8"),
