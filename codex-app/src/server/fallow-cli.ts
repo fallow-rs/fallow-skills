@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { access, constants, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
+import sourceLock from "../../../source-lock.json" with { type: "json" };
 import type { FallowProblem } from "../../../agent-view/src/contracts.ts";
 import { isRecord, string, type Json } from "../../../agent-view/src/json.ts";
 
@@ -43,10 +44,11 @@ const IS_WINDOWS = process.platform === "win32";
 const BIN_NAMES = IS_WINDOWS ? ["fallow.exe", "fallow.cmd", "fallow"] : ["fallow"];
 const INSTALL_FIX = "npm install --global fallow";
 /**
- * The exact fallow release that the npx source runs. A range would let a new release run without
- * review, and the Claude plugin directory refuses an unpinned launcher.
+ * The exact fallow release that the npx source runs, read from `source-lock.json`.
+ * A range would let a new release run without review, and the Claude plugin directory
+ * refuses an unpinned launcher.
  */
-export const FALLOW_NPX_VERSION = "3.49.0";
+export const FALLOW_NPX_VERSION: string = sourceLock.fallowVersion;
 const NPX_PACKAGE = `fallow@${FALLOW_NPX_VERSION}`;
 /** An absolute path to a fallow executable that the user chose, for hosts with a short PATH. */
 const BIN_OVERRIDE = "FALLOW_BIN";

@@ -13,10 +13,12 @@ from plugin_release import (
     build_desktop_extension,
     build_directory_bundle,
     check_directory_bundle,
+    check_fallow_version,
     check_newer_version,
     check_versions,
     compare_versions,
     is_prerelease,
+    set_fallow_version,
     set_version,
 )
 
@@ -384,6 +386,70 @@ class PluginReleaseTest(unittest.TestCase):
     def test_output_directory_must_not_be_inside_plugin(self):
         with self.assertRaisesRegex(ReleaseError, "outside the plugin root"):
             build_archive(self.root, Path("fallow/skills/generated"))
+
+    def test_set_and_check_fallow_version_updates_every_pin_surface(self):
+        self._write_json(
+            "source-lock.json",
+            {
+                "schemaVersion": 2,
+                "repository": "https://github.com/fallow-rs/fallow",
+                "commit": "a" * 40,
+                "fallowVersion": "3.49.0",
+                "skills": [],
+            },
+        )
+        self._write_json(
+            "fallow/.cursor-plugin/plugin.json",
+            {
+                "name": "fallow",
+                "version": "1.2.3",
+                "skills": "./skills/",
+                "mcpServers": {
+                    "fallow": {
+                        "command": "npx",
+                        "args": ["--yes", "--prefix", "${userHome}", "--package", "fallow@3.49.0", "fallow-mcp"],
+                    }
+                },
+            },
+        )
+        self._write("fallow/skills/fallow/SKILL.md", "Run `npx fallow@3.49.0 audit`.\n")
+        self._write("fallow/skills/fallow-cloud-setup/SKILL.md", "Run `npx fallow@3.45.0 coverage`.\n")
+        self._write(
+            "README.md",
+            '![fallow](https://img.shields.io/badge/fallow-v3.49.0-orange "fallow" alt="fallow v3.49.0")\n'
+            "`npx --package fallow@3.49.0 fallow-mcp`\n",
+        )
+        self._write("fallow/codex-app/server.mjs", 'var source_lock_default = { fallowVersion: "3.49.0" };\n')
+
+        with self.assertRaisesRegex(ReleaseError, "fallow-cloud-setup/SKILL.md pins 3.45.0"):
+            check_fallow_version(self.root)
+
+        self.assertEqual(set_fallow_version(self.root, "3.58.0"), "3.58.0")
+        self.assertEqual(
+            json.loads((self.root / "source-lock.json").read_text(encoding="utf-8"))["fallowVersion"],
+            "3.58.0",
+        )
+        self.assertIn("fallow@3.58.0", (self.root / "fallow/skills/fallow/SKILL.md").read_text(encoding="utf-8"))
+        self.assertIn(
+            "fallow@3.58.0",
+            (self.root / "fallow/skills/fallow-cloud-setup/SKILL.md").read_text(encoding="utf-8"),
+        )
+        self.assertIn("badge/fallow-v3.58.0-orange", (self.root / "README.md").read_text(encoding="utf-8"))
+        self.assertIn('alt="fallow v3.58.0"', (self.root / "README.md").read_text(encoding="utf-8"))
+
+        # Built server.mjs still holds 3.49.0 until codex-app is rebuilt.
+        with self.assertRaisesRegex(ReleaseError, "server\\.mjs pins 3\\.49\\.0"):
+            check_fallow_version(self.root)
+
+        self._write("fallow/codex-app/server.mjs", 'var source_lock_default = { fallowVersion: "3.58.0" };\n')
+        self.assertEqual(check_fallow_version(self.root, "3.58.0"), "3.58.0")
+
+    def test_set_fallow_version_rejects_prerelease_and_invalid_strings(self):
+        self._write_json("source-lock.json", {"fallowVersion": "3.49.0"})
+        for bad in ("3.58.0-rc.1", "v3.58.0", "3.58", "03.58.0"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ReleaseError, "exact MAJOR.MINOR.PATCH"):
+                    set_fallow_version(self.root, bad)
 
 
 if __name__ == "__main__":

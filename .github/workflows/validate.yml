@@ -2,6 +2,12 @@ name: Validate
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish a GitHub Release for the current main plugin version
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [main]
     tags: ["v*.*.*"]
@@ -15,6 +21,10 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+    outputs:
+      publish_release: ${{ steps.release-plan.outputs.publish }}
+      release_version: ${{ steps.release-plan.outputs.version }}
+      release_tag: ${{ steps.release-plan.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -192,15 +202,19 @@ jobs:
           # The fallow MCP server, from the fallow npm package. Cursor reads no root mcp.json here.
           # Cursor starts the server in the opened project. Without --prefix, npx runs a
           # fallow-mcp from the node_modules of that project, so an untrusted project could
-          # run its own code. The exact pin stops a new release from loading unasked. Keep it
-          # equal to FALLOW_NPX_VERSION in codex-app/src/server/fallow-cli.ts.
+          # run its own code. The exact pin stops a new release from loading unasked, and
+          # comes from `source-lock.json` (`fallowVersion`).
+          fallow_version = json.loads(Path("source-lock.json").read_text())["fallowVersion"]
           server = manifest["mcpServers"]["fallow"]
           assert server == {
               "command": "npx",
-              "args": ["--yes", "--prefix", "${userHome}", "--package", "fallow@3.49.0", "fallow-mcp"],
+              "args": ["--yes", "--prefix", "${userHome}", "--package", f"fallow@{fallow_version}", "fallow-mcp"],
           }
           assert not (root / "mcp.json").exists()
           PY
+
+      - name: Check Fallow CLI version pins
+        run: python3 scripts/plugin_release.py check-fallow-version
 
       - name: Test plugin release tooling
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
@@ -401,6 +415,48 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+      # Publish a GitHub Release on tagged runs, manual release dispatches on main,
+      # or pushes to main that advance `source-lock.json`'s `fallowVersion`.
+      - name: Decide release publication
+        id: release-plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BASE_SHA: ${{ github.event.before }}
+          DISPATCH_PUBLISH: ${{ inputs.publish_release }}
+        run: |
+          set -euo pipefail
+          publish=false
+          version=""
+          tag=""
+          if [ "$REF_TYPE" = "tag" ] && [[ "$REF_NAME" == v* ]]; then
+            version="${REF_NAME#v}"
+            tag="$REF_NAME"
+            publish=true
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$REF_TYPE" = "branch" ] && [ "$REF_NAME" = "main" ] && [ "$DISPATCH_PUBLISH" = "true" ]; then
+            version=$(python3 scripts/plugin_release.py check)
+            tag="v${version}"
+            publish=true
+          elif [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "branch" ] && [ "$REF_NAME" = "main" ]; then
+            current_fallow=$(python3 scripts/plugin_release.py check-fallow-version)
+            prev_fallow=""
+            if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+              prev_fallow=$(git show "${BASE_SHA}:source-lock.json" 2>/dev/null |
+                python3 -c 'import json, sys; print(json.load(sys.stdin).get("fallowVersion", ""))' || true)
+            fi
+            if [ "$current_fallow" != "$prev_fallow" ]; then
+              version=$(python3 scripts/plugin_release.py check)
+              tag="v${version}"
+              publish=true
+            fi
+          fi
+          {
+            echo "publish=$publish"
+            echo "version=$version"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+
   # The app is an example of fallow, so CI runs the fallow action on it in its default mode:
   # all analyses, scoped to the changed files on a pull request, with annotations.
   fallow:
@@ -437,7 +493,7 @@ jobs:
 
   publish-release:
     environment: release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.validate.outputs.publish_release == 'true'
     needs: [validate, fallow]
     runs-on: ubuntu-26.04
     permissions:
@@ -448,22 +504,22 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify tag belongs to main
+      - name: Verify release commit belongs to main
         run: |
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::Release tags must point to a commit on main"
+            echo "::error::Release commits and tags must belong to main"
             exit 1
           fi
 
-      - name: Build tagged release assets
+      - name: Build release assets
         id: package
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_VERSION: ${{ needs.validate.outputs.release_version }}
         run: |
           archive=$(python3 scripts/plugin_release.py package \
-            --expected-version "${RELEASE_TAG#v}")
+            --expected-version "$RELEASE_VERSION")
           extension=$(python3 scripts/plugin_release.py package-desktop \
-            --expected-version "${RELEASE_TAG#v}")
+            --expected-version "$RELEASE_VERSION")
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
           echo "extension=$extension" >> "$GITHUB_OUTPUT"
 
@@ -472,21 +528,36 @@ jobs:
           ARCHIVE: ${{ steps.package.outputs.archive }}
           EXTENSION: ${{ steps.package.outputs.extension }}
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
+          RELEASE_VERSION: ${{ needs.validate.outputs.release_version }}
         run: |
           set -euo pipefail
           archive_label="$ARCHIVE#OpenAI skills-only submission ZIP"
           extension_label="$EXTENSION#Claude Desktop extension of the Fallow app"
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             release_args=()
+            if [ "$REF_TYPE" = "tag" ]; then
+              release_args+=(--verify-tag)
+            else
+              if git rev-parse --verify --quiet "refs/tags/$RELEASE_TAG" >/dev/null; then
+                tag_commit=$(git rev-list -n 1 "refs/tags/$RELEASE_TAG")
+                if [ "$tag_commit" != "$GITHUB_SHA" ]; then
+                  echo "::error::Tag $RELEASE_TAG already points to $tag_commit, not $GITHUB_SHA"
+                  exit 1
+                fi
+                release_args+=(--verify-tag)
+              else
+                release_args+=(--target "$GITHUB_SHA")
+              fi
+            fi
             if [ "$(python3 scripts/plugin_release.py \
-              is-prerelease "${RELEASE_TAG#v}")" = "true" ]; then
+              is-prerelease "$RELEASE_VERSION")" = "true" ]; then
               release_args+=(--prerelease)
             fi
             gh release create "$RELEASE_TAG" \
               "$archive_label" \
               "$extension_label" \
-              --verify-tag \
               --title "$RELEASE_TAG" \
               --generate-notes \
               "${release_args[@]}"

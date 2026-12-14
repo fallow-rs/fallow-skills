@@ -34,6 +34,14 @@ VERSION_FILES = (
 # The Claude marketplace lists these plugins in this order. They share one release version.
 CLAUDE_PLUGINS = ("fallow", "fallow-mod")
 UNSUPPORTED_FILES = {".app.json", ".mcp.json"}
+SOURCE_LOCK = Path("source-lock.json")
+CURSOR_MANIFEST = Path("fallow/.cursor-plugin/plugin.json")
+README_FILE = Path("README.md")
+EXACT_RELEASE = re.compile(r"^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$")
+PINNED_FALLOW = re.compile(r"\bfallow@(\d+\.\d+\.\d+)\b")
+README_BADGE = re.compile(r'(badge/fallow-v|alt="fallow v)(\d+\.\d+\.\d+)')
+SERVER_NPX_VERSION = re.compile(r'\bfallowVersion\s*:\s*"(\d+\.\d+\.\d+)"|\bFALLOW_NPX_VERSION\s*=\s*"(\d+\.\d+\.\d+)"')
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}
 
 
 class ReleaseError(ValueError):
@@ -161,28 +169,8 @@ def _replace_file(source: Path, destination: Path) -> None:
     source.replace(destination)
 
 
-def set_version(repo_root: Path, version: str) -> None:
-    """Update synchronized versions, preserving formatting and rolling back on failure."""
-    version = _validate_version(version)
-    old_version = check_versions(repo_root)
-    replacements: dict[Path, str] = {}
-
-    for relative_path in VERSION_FILES:
-        path = repo_root / relative_path
-        text = path.read_text(encoding="utf-8")
-        updated, count = re.subn(
-            rf'("version"\s*:\s*)"{re.escape(old_version)}"',
-            rf'\1"{version}"',
-            text,
-        )
-        expected_count = 1 + len(CLAUDE_PLUGINS) if relative_path == VERSION_FILES[0] else 1
-        if count != expected_count:
-            raise ReleaseError(
-                f"Expected {expected_count} version field(s) in {relative_path}, found {count}"
-            )
-        json.loads(updated)
-        replacements[path] = updated
-
+def _write_atomically(replacements: dict[Path, str], error_context: str) -> None:
+    """Write every replacement file atomically, restoring backups on failure."""
     staged: list[tuple[Path, Path]] = []
     backups: list[tuple[Path, Path]] = []
     try:
@@ -220,15 +208,158 @@ def set_version(repo_root: Path, version: str) -> None:
                     rollback_errors.append(f"{destination}: {rollback_error}")
             if rollback_errors:
                 raise ReleaseError(
-                    "Version update failed and rollback was incomplete: "
+                    f"{error_context} failed and rollback was incomplete: "
                     + "; ".join(rollback_errors)
                 ) from error
-            raise ReleaseError("Version update failed; original manifests restored") from error
+            raise ReleaseError(f"{error_context} failed; original manifests restored") from error
     finally:
         for temporary, _ in (*staged, *backups):
             temporary.unlink(missing_ok=True)
 
+
+def set_version(repo_root: Path, version: str) -> None:
+    """Update synchronized versions, preserving formatting and rolling back on failure."""
+    version = _validate_version(version)
+    old_version = check_versions(repo_root)
+    replacements: dict[Path, str] = {}
+
+    for relative_path in VERSION_FILES:
+        path = repo_root / relative_path
+        text = path.read_text(encoding="utf-8")
+        updated, count = re.subn(
+            rf'("version"\s*:\s*)"{re.escape(old_version)}"',
+            rf'\1"{version}"',
+            text,
+        )
+        expected_count = 1 + len(CLAUDE_PLUGINS) if relative_path == VERSION_FILES[0] else 1
+        if count != expected_count:
+            raise ReleaseError(
+                f"Expected {expected_count} version field(s) in {relative_path}, found {count}"
+            )
+        json.loads(updated)
+        replacements[path] = updated
+
+    _write_atomically(replacements, "Version update")
     check_versions(repo_root, version)
+
+
+def _validate_exact_release(version: object) -> str:
+    if not isinstance(version, str) or EXACT_RELEASE.fullmatch(version) is None:
+        raise ReleaseError(f"Expected an exact MAJOR.MINOR.PATCH fallow release, got {version!r}")
+    return version
+
+
+def read_fallow_version(repo_root: Path) -> str:
+    """Return the pinned fallow npm release declared in `source-lock.json`."""
+    lock = _load_json(repo_root / SOURCE_LOCK)
+    return _validate_exact_release(lock.get("fallowVersion"))
+
+
+def _skill_text_files(repo_root: Path) -> list[Path]:
+    skills_root = repo_root / PLUGIN_ROOT / "skills"
+    if not skills_root.is_dir():
+        return []
+    return sorted(
+        path
+        for path in skills_root.rglob("*")
+        if path.is_file() and path.suffix.lower() not in IMAGE_SUFFIXES
+    )
+
+
+def check_fallow_version(repo_root: Path, expected_version: str | None = None) -> str:
+    """Verify every pinned fallow@X.Y.Z reference matches `source-lock.json`."""
+    version = read_fallow_version(repo_root)
+    if expected_version is not None and version != _validate_exact_release(expected_version):
+        raise ReleaseError(f"Expected fallowVersion {expected_version}, found {version}")
+
+    mismatches: list[str] = []
+    cursor_path = repo_root / CURSOR_MANIFEST
+    if cursor_path.is_file():
+        cursor = _load_json(cursor_path)
+        args = cursor.get("mcpServers", {}).get("fallow", {}).get("args")
+        if isinstance(args, list):
+            pins = [match.group(1) for item in args if isinstance(item, str) for match in PINNED_FALLOW.finditer(item)]
+            if pins != [version]:
+                mismatches.append(f"{CURSOR_MANIFEST.as_posix()} pins {pins or ['none']}")
+
+    for path in _skill_text_files(repo_root):
+        text = path.read_text(encoding="utf-8")
+        bad = sorted({match.group(1) for match in PINNED_FALLOW.finditer(text) if match.group(1) != version})
+        if bad:
+            mismatches.append(f"{path.relative_to(repo_root).as_posix()} pins {', '.join(bad)}")
+
+    readme_path = repo_root / README_FILE
+    if readme_path.is_file():
+        readme = readme_path.read_text(encoding="utf-8")
+        bad_pins = {match.group(1) for match in PINNED_FALLOW.finditer(readme) if match.group(1) != version}
+        bad_badges = {match.group(2) for match in README_BADGE.finditer(readme) if match.group(2) != version}
+        bad = sorted(bad_pins | bad_badges)
+        if bad:
+            mismatches.append(f"{README_FILE.as_posix()} pins {', '.join(bad)}")
+
+    server_path = repo_root / PLUGIN_ROOT / "codex-app/server.mjs"
+    if server_path.is_file():
+        server_text = server_path.read_text(encoding="utf-8")
+        found = [
+            match.group(1) or match.group(2)
+            for match in SERVER_NPX_VERSION.finditer(server_text)
+        ]
+        if version not in found:
+            mismatches.append(
+                f"fallow/codex-app/server.mjs pins {', '.join(sorted(set(found))) or 'none'} (run npm run build in codex-app)"
+            )
+
+    if mismatches:
+        raise ReleaseError(
+            f"Fallow CLI pins do not match source-lock.json ({version}): " + "; ".join(mismatches)
+        )
+    return version
+
+
+def set_fallow_version(repo_root: Path, version: str) -> str:
+    """Update `source-lock.json` and every pinned fallow@X.Y.Z launcher to `version`."""
+    version = _validate_exact_release(version)
+    lock_path = repo_root / SOURCE_LOCK
+    old_version = read_fallow_version(repo_root)
+    replacements: dict[Path, str] = {}
+
+    lock_text = lock_path.read_text(encoding="utf-8")
+    updated_lock, count = re.subn(
+        rf'("fallowVersion"\s*:\s*)"{re.escape(old_version)}"',
+        rf'\1"{version}"',
+        lock_text,
+    )
+    if count != 1:
+        raise ReleaseError(f"Expected 1 fallowVersion field in {SOURCE_LOCK}, found {count}")
+    json.loads(updated_lock)
+    if updated_lock != lock_text:
+        replacements[lock_path] = updated_lock
+
+    cursor_path = repo_root / CURSOR_MANIFEST
+    if cursor_path.is_file():
+        cursor_text = cursor_path.read_text(encoding="utf-8")
+        updated_cursor = PINNED_FALLOW.sub(f"fallow@{version}", cursor_text)
+        json.loads(updated_cursor)
+        if updated_cursor != cursor_text:
+            replacements[cursor_path] = updated_cursor
+
+    for path in _skill_text_files(repo_root):
+        text = path.read_text(encoding="utf-8")
+        updated = PINNED_FALLOW.sub(f"fallow@{version}", text)
+        if updated != text:
+            replacements[path] = updated
+
+    readme_path = repo_root / README_FILE
+    if readme_path.is_file():
+        readme = readme_path.read_text(encoding="utf-8")
+        updated_readme = PINNED_FALLOW.sub(f"fallow@{version}", readme)
+        updated_readme = README_BADGE.sub(rf"\g<1>{version}", updated_readme)
+        if updated_readme != readme:
+            replacements[readme_path] = updated_readme
+
+    if replacements:
+        _write_atomically(replacements, "Fallow version update")
+    return version
 
 
 def _resolve_component(plugin_root: Path, value: object, field: str) -> Path:
@@ -688,6 +819,18 @@ def _parser() -> argparse.ArgumentParser:
     )
     set_version_parser.add_argument("version")
 
+    check_fallow = commands.add_parser(
+        "check-fallow-version",
+        help="validate every pinned fallow@X.Y.Z reference against source-lock.json",
+    )
+    check_fallow.add_argument("--expected-version")
+
+    set_fallow = commands.add_parser(
+        "set-fallow-version",
+        help="update source-lock.json and every pinned fallow@X.Y.Z launcher",
+    )
+    set_fallow.add_argument("version")
+
     package = commands.add_parser("package", help="build the OpenAI submission ZIP")
     package.add_argument("--expected-version")
     package.add_argument("--output-dir", type=Path, default=Path("dist-submissions"))
@@ -718,6 +861,10 @@ def main() -> int:
         elif args.command == "set-version":
             set_version(REPO_ROOT, args.version)
             print(args.version)
+        elif args.command == "check-fallow-version":
+            print(check_fallow_version(REPO_ROOT, args.expected_version))
+        elif args.command == "set-fallow-version":
+            print(set_fallow_version(REPO_ROOT, args.version))
         elif args.command == "directory-bundle" and args.check:
             problems = check_directory_bundle(REPO_ROOT)
             if problems:
