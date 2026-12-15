@@ -149,7 +149,6 @@ const verifyFor = (
   rule: string,
   path: string,
   symbol: string | null,
-  id: string,
 ): string | null => {
   if ((rule === "unused-export" || rule === "unused-type") && symbol !== null) {
     return `fallow dead-code --trace ${quote(`${path}:${symbol}`)}`;
@@ -157,7 +156,6 @@ const verifyFor = (
   if (rule.endsWith("dependency") && symbol !== null && rule !== "circular-dependency") {
     return `fallow dead-code --trace-dependency ${quote(symbol)}`;
   }
-  if (rule === "code-duplication") return `fallow dupes --trace ${quote(id)}`;
   return `fallow inspect --file ${quote(path)}`;
 };
 
@@ -190,7 +188,7 @@ const checkFindings = (root: string, section: Json): Finding[] =>
           line,
           symbol,
           introduced: boolean(item["introduced"]),
-          verify: verifyFor(info.rule, path, symbol, id),
+          verify: verifyFor(info.rule, path, symbol),
           actions: toActions(item["actions"]),
           related: relatedFiles(root, item),
         },
@@ -227,15 +225,26 @@ const complexityFindings = (root: string, section: Json): Finding[] =>
           line,
           symbol: name,
           introduced: boolean(item["introduced"]),
-          verify: verifyFor(info.rule, path, name, id),
+          verify: verifyFor(info.rule, path, name),
           actions: toActions(item["actions"]),
           related: [],
         },
       ];
     });
 
-const cloneFindings = (root: string, section: Json): Finding[] =>
-  array(section["clone_groups"])
+const cloneFindings = (root: string, section: Json): Finding[] => {
+  const rows = section["findings"];
+  const v4 = Array.isArray(rows);
+  const groups = v4
+    ? rows.filter(isRecord)
+        .filter((row) => row["rule"] === "code-duplication")
+        .map((row): Json => ({
+          ...record(row["details"]),
+          actions: row["actions"],
+          fingerprint: row["finding_id"],
+        }))
+    : array(section["clone_groups"]);
+  return groups
     .filter(isRecord)
     .flatMap((group): Finding[] => {
       const instances = array(group["instances"])
@@ -267,12 +276,13 @@ const cloneFindings = (root: string, section: Json): Finding[] =>
           line: first.startLine,
           symbol: cleanOrNull(string(group["suggested_name"]), 160),
           introduced: boolean(group["introduced"]),
-          verify: verifyFor(DUPLICATION_RULE.rule, first.path, null, id),
+          verify: `fallow ${v4 ? "duplication" : "dupes"} --trace ${quote(id)}`,
           actions: toActions(group["actions"]),
           related: instances,
         },
       ];
     });
+};
 
 /** Sorts errors first, then by category, file and line, so every surface shows the same order. */
 const sortFindings = (findings: Finding[]): Finding[] =>
@@ -299,7 +309,7 @@ const toScore = (health: Json): Score | null => {
   return { value, grade, penalties };
 };
 
-const toVitals = (health: Json, dupes: Json): Vitals => {
+const toVitals = (health: Json, duplication: Json): Vitals => {
   const vitals = record(health["vital_signs"]);
   const counts = record(vitals["counts"]);
   const summary = record(health["summary"]);
@@ -309,7 +319,7 @@ const toVitals = (health: Json, dupes: Json): Vitals => {
     lines: number(counts["total_lines"]) ?? number(vitals["total_loc"]),
     maintainability:
       number(vitals["maintainability_avg"]) ?? number(summary["average_maintainability"]),
-    duplicationPct: number(record(dupes["stats"])["duplication_percentage"]),
+    duplicationPct: number(record(duplication["stats"])["duplication_percentage"]),
     deadFilePct: number(vitals["dead_file_pct"]),
     deadExportPct: number(vitals["dead_export_pct"]),
     avgCyclomatic: number(vitals["avg_cyclomatic"]),
@@ -382,7 +392,7 @@ export interface ReportContext {
 export const allFindings = (root: string, raw: Json): Finding[] =>
   sortFindings([
     ...checkFindings(root, record(raw["check"])),
-    ...cloneFindings(root, record(raw["dupes"])),
+    ...cloneFindings(root, record(raw["duplication"] ?? raw["dupes"])),
     ...complexityFindings(root, record(raw["health"])),
   ]);
 
@@ -390,7 +400,7 @@ export const allFindings = (root: string, raw: Json): Finding[] =>
 export const toReport = (raw: Json, context: ReportContext): Report => {
   const root = context.project.root;
   const health = record(raw["health"]);
-  const dupes = record(raw["dupes"]);
+  const duplication = record(raw["duplication"] ?? raw["dupes"]);
   const findings = allFindings(root, raw);
   return {
     project: context.project,
@@ -400,7 +410,7 @@ export const toReport = (raw: Json, context: ReportContext): Report => {
     durationMs: number(raw["elapsed_ms"]) ?? 0,
     fallowVersion: string(raw["version"]) ?? "unknown",
     score: toScore(health),
-    vitals: toVitals(health, dupes),
+    vitals: toVitals(health, duplication),
     counts: countFindings(findings),
     findings: findings.slice(0, REPORT_FINDINGS_LIMIT),
     omitted: Math.max(0, findings.length - REPORT_FINDINGS_LIMIT),
