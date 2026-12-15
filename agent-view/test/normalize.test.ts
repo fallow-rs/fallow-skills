@@ -96,6 +96,24 @@ describe("toReport", () => {
     assert.ok(cycle !== undefined && cycle.related.length >= 2);
   });
 
+  it("reads v4 clone findings and builds a duplication trace command", () => {
+    const id = "dup:0123456789abcdef";
+    const duplication = {
+      findings: [{
+        rule: "code-duplication",
+        finding_id: id,
+        details: { instances: [{ file: "a.ts", start_line: 2, end_line: 6 }] },
+        actions: [],
+      }],
+      stats: { duplication_percentage: 12 },
+    };
+    const result = toReport({ duplication }, {
+      project, scope: "full", base: null, analyzedAt: report.analyzedAt,
+    });
+    assert.equal(result.vitals.duplicationPct, 12);
+    assert.equal(result.findings[0]?.verify, `fallow duplication --trace ${id}`);
+  });
+
   it("ignores sections it does not understand", () => {
     const sparse = toReport(
       { check: { surprise: [{ nope: true }], summary: {} } },

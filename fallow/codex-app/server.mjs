@@ -37095,14 +37095,13 @@ var messageFor = (info, item, symbol2) => {
   const formatter = MESSAGE_FORMATTERS.get(info.rule) ?? defaultMessage;
   return formatter({ info, item, symbol: symbol2, parent });
 };
-var verifyFor = (rule, path, symbol2, id) => {
+var verifyFor = (rule, path, symbol2) => {
   if ((rule === "unused-export" || rule === "unused-type") && symbol2 !== null) {
     return `fallow dead-code --trace ${quote(`${path}:${symbol2}`)}`;
   }
   if (rule.endsWith("dependency") && symbol2 !== null && rule !== "circular-dependency") {
     return `fallow dead-code --trace-dependency ${quote(symbol2)}`;
   }
-  if (rule === "code-duplication") return `fallow dupes --trace ${quote(id)}`;
   return `fallow inspect --file ${quote(path)}`;
 };
 var relatedFiles = (root, item) => array2(item["files"]).map((file2) => string4(file2)).filter((file2) => file2 !== null).map((file2) => ({ path: repoPath(root, file2), startLine: 0, endLine: 0 }));
@@ -37128,7 +37127,7 @@ var checkFindings = (root, section) => Object.entries(section).flatMap(([key, va
         line,
         symbol: symbol2,
         introduced: boolean4(item["introduced"]),
-        verify: verifyFor(info.rule, path, symbol2, id),
+        verify: verifyFor(info.rule, path, symbol2),
         actions: toActions(item["actions"]),
         related: relatedFiles(root, item)
       }
@@ -37161,46 +37160,55 @@ var complexityFindings = (root, section) => array2(section["findings"]).filter(i
       line,
       symbol: name,
       introduced: boolean4(item["introduced"]),
-      verify: verifyFor(info.rule, path, name, id),
+      verify: verifyFor(info.rule, path, name),
       actions: toActions(item["actions"]),
       related: []
     }
   ];
 });
-var cloneFindings = (root, section) => array2(section["clone_groups"]).filter(isRecord).flatMap((group) => {
-  const instances = array2(group["instances"]).filter(isRecord).flatMap((instance) => {
-    const file2 = string4(instance["file"]);
-    if (file2 === null) return [];
+var cloneFindings = (root, section) => {
+  const rows = section["findings"];
+  const v4 = Array.isArray(rows);
+  const groups = v4 ? rows.filter(isRecord).filter((row) => row["rule"] === "code-duplication").map((row) => ({
+    ...record2(row["details"]),
+    actions: row["actions"],
+    fingerprint: row["finding_id"]
+  })) : array2(section["clone_groups"]);
+  return groups.filter(isRecord).flatMap((group) => {
+    const instances = array2(group["instances"]).filter(isRecord).flatMap((instance) => {
+      const file2 = string4(instance["file"]);
+      if (file2 === null) return [];
+      return [
+        {
+          path: repoPath(root, file2),
+          startLine: number4(instance["start_line"]) ?? 0,
+          endLine: number4(instance["end_line"]) ?? 0
+        }
+      ];
+    });
+    const first = instances[0];
+    if (first === void 0) return [];
+    const id = string4(group["fingerprint"]) ?? `clone:${first.path}:${first.startLine}`;
+    const lines = number4(group["line_count"]) ?? first.endLine - first.startLine + 1;
     return [
       {
-        path: repoPath(root, file2),
-        startLine: number4(instance["start_line"]) ?? 0,
-        endLine: number4(instance["end_line"]) ?? 0
+        id,
+        rule: DUPLICATION_RULE.rule,
+        title: DUPLICATION_RULE.title,
+        category: DUPLICATION_RULE.category,
+        level: "warn",
+        message: `${lines} lines are duplicated in ${instances.length} places.`,
+        path: first.path,
+        line: first.startLine,
+        symbol: cleanOrNull(string4(group["suggested_name"]), 160),
+        introduced: boolean4(group["introduced"]),
+        verify: `fallow ${v4 ? "duplication" : "dupes"} --trace ${quote(id)}`,
+        actions: toActions(group["actions"]),
+        related: instances
       }
     ];
   });
-  const first = instances[0];
-  if (first === void 0) return [];
-  const id = string4(group["fingerprint"]) ?? `clone:${first.path}:${first.startLine}`;
-  const lines = number4(group["line_count"]) ?? first.endLine - first.startLine + 1;
-  return [
-    {
-      id,
-      rule: DUPLICATION_RULE.rule,
-      title: DUPLICATION_RULE.title,
-      category: DUPLICATION_RULE.category,
-      level: "warn",
-      message: `${lines} lines are duplicated in ${instances.length} places.`,
-      path: first.path,
-      line: first.startLine,
-      symbol: cleanOrNull(string4(group["suggested_name"]), 160),
-      introduced: boolean4(group["introduced"]),
-      verify: verifyFor(DUPLICATION_RULE.rule, first.path, null, id),
-      actions: toActions(group["actions"]),
-      related: instances
-    }
-  ];
-});
+};
 var sortFindings = (findings) => [...findings].sort(
   (left, right) => LEVEL_RANK[left.level] - LEVEL_RANK[right.level] || CATEGORY_ORDER.indexOf(left.category) - CATEGORY_ORDER.indexOf(right.category) || left.path.localeCompare(right.path) || (left.line ?? 0) - (right.line ?? 0)
 );
@@ -37215,7 +37223,7 @@ var toScore = (health) => {
   })).filter((penalty) => penalty.points > 0).sort((left, right) => right.points - left.points);
   return { value, grade, penalties };
 };
-var toVitals = (health, dupes) => {
+var toVitals = (health, duplication) => {
   const vitals = record2(health["vital_signs"]);
   const counts = record2(vitals["counts"]);
   const summary = record2(health["summary"]);
@@ -37224,7 +37232,7 @@ var toVitals = (health, dupes) => {
     functions: number4(summary["functions_analyzed"]),
     lines: number4(counts["total_lines"]) ?? number4(vitals["total_loc"]),
     maintainability: number4(vitals["maintainability_avg"]) ?? number4(summary["average_maintainability"]),
-    duplicationPct: number4(record2(dupes["stats"])["duplication_percentage"]),
+    duplicationPct: number4(record2(duplication["stats"])["duplication_percentage"]),
     deadFilePct: number4(vitals["dead_file_pct"]),
     deadExportPct: number4(vitals["dead_export_pct"]),
     avgCyclomatic: number4(vitals["avg_cyclomatic"])
@@ -37271,13 +37279,13 @@ var countFindings = (findings) => {
 };
 var allFindings = (root, raw) => sortFindings([
   ...checkFindings(root, record2(raw["check"])),
-  ...cloneFindings(root, record2(raw["dupes"])),
+  ...cloneFindings(root, record2(raw["duplication"] ?? raw["dupes"])),
   ...complexityFindings(root, record2(raw["health"]))
 ]);
 var toReport = (raw, context) => {
   const root = context.project.root;
   const health = record2(raw["health"]);
-  const dupes = record2(raw["dupes"]);
+  const duplication = record2(raw["duplication"] ?? raw["dupes"]);
   const findings = allFindings(root, raw);
   return {
     project: context.project,
@@ -37287,7 +37295,7 @@ var toReport = (raw, context) => {
     durationMs: number4(raw["elapsed_ms"]) ?? 0,
     fallowVersion: string4(raw["version"]) ?? "unknown",
     score: toScore(health),
-    vitals: toVitals(health, dupes),
+    vitals: toVitals(health, duplication),
     counts: countFindings(findings),
     findings: findings.slice(0, REPORT_FINDINGS_LIMIT),
     omitted: Math.max(0, findings.length - REPORT_FINDINGS_LIMIT),
