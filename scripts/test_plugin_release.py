@@ -137,6 +137,21 @@ class PluginReleaseTest(unittest.TestCase):
         self.assertEqual(config["env"]["FALLOW_BIN"], "${user_config.fallow_bin}")
         self.assertFalse(manifest["user_config"]["fallow_bin"]["required"])
 
+    def test_directory_limits_text_before_replacing_the_bundle(self):
+        self._write("LICENSE", "MIT License\n")
+        (self.root / "fallow/skills/fallow/hooks/run.sh").unlink()
+        self._write_json("source-lock.json", {"commit": "a" * 40})
+        topic = "skills/fallow/references/cli/audit.md"
+        self._write("fallow/" + topic, "# Audit\n" + "x" * 8000)
+        bundle = build_directory_bundle(self.root)
+        page = (bundle / topic).read_text()
+        self.assertIn("blob/" + "a" * 40 + "/npm/fallow/" + topic, page)
+        self.assertLess(len(page), 4096)
+        self._write("fallow/skills/fallow/SKILL.md", "é" * 260000)
+        with self.assertRaisesRegex(ReleaseError, "500 KiB"):
+            build_directory_bundle(self.root)
+        self.assertEqual((bundle / topic).read_text(), page)
+
     def test_directory_bundle_holds_only_files_that_the_directory_accepts(self):
         self._write("LICENSE", "MIT License\n")
         self._write("fallow/skills/fallow/agents/openai.yaml", "interface: {}\n")
