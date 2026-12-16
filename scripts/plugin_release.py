@@ -608,6 +608,7 @@ DIRECTORY_MANIFEST_KEYS = (
     "keywords",
 )
 DIRECTORY_SKILL_EXCLUDES = {"fallow-codex-onboarding"}
+DIRECTORY_TEXT_LIMIT = 500 * 1024
 DIRECTORY_FILE_TYPES = {".md", ".json", ".yaml", ".yml", ".txt", ".png"}
 DIRECTORY_README = """# Fallow Code Analysis
 
@@ -667,6 +668,7 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
         "README.md": DIRECTORY_README.encode(),
         "assets/icon.png": (plugin_root / "assets/icon.png").read_bytes(),
     }
+    commit = None
     for skill in sorted((plugin_root / "skills").iterdir()):
         if not skill.is_dir() or skill.name in DIRECTORY_SKILL_EXCLUDES:
             continue
@@ -676,7 +678,23 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
                 continue
             if path.is_symlink() or path.suffix not in DIRECTORY_FILE_TYPES:
                 raise ReleaseError(f"The directory bundle cannot hold {relative.as_posix()}")
-            files[relative.as_posix()] = path.read_bytes()
+            content = path.read_bytes()
+            # Keep each local link valid. Large command pages live at the same revision as the skill.
+            if (
+                relative.parent == Path("skills/fallow/references/cli")
+                and path.suffix == ".md"
+                and len(content) > 4 * 1024
+            ):
+                if commit is None:
+                    commit = _load_json(repo_root / "source-lock.json").get("commit")
+                    if not isinstance(commit, str) or not re.fullmatch(r"[a-f0-9]{40}", commit):
+                        raise ReleaseError("Expected a full commit SHA in source-lock.json")
+                url = f"https://github.com/fallow-rs/fallow/blob/{commit}/npm/fallow/{relative.as_posix()}"
+                content = f"[Read the full {path.stem} reference]({url}).\n".encode()
+            files[relative.as_posix()] = content
+    size = sum(len(data) for name, data in files.items() if not name.endswith(".png"))
+    if size > DIRECTORY_TEXT_LIMIT:
+        raise ReleaseError(f"Claude directory text exceeds 500 KiB ({size} bytes)")
     return files
 
 

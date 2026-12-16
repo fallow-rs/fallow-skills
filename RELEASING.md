@@ -82,6 +82,11 @@ install. `python3 scripts/plugin_release.py directory-bundle` rebuilds the
 folder, CI fails when it is out of date, and the skill sync of fallow rebuilds
 it after each sync.
 
+The directory accepts up to 500 KiB of text from an unverified organization.
+The generator replaces CLI pages larger than 4 KiB with links to the source commit in `source-lock.json`.
+Readers need network access for those pages. The marketplace retains the complete files.
+The generator checks the total before it replaces the bundle. CI runs the same check.
+
 The listing follows `main`, so a merged version bump is a new directory
 version. The directory does not take `.mcpb` desktop extensions either, so the
 Fallow app reaches Claude only through the marketplace install.
@@ -160,9 +165,9 @@ Before submitting the update:
    issue or a session when the package needs a fix.
 3. Recheck the listing, policies, regional availability, and attestations.
 
-In October 2026 the portal reported "We are not accepting more skills-only
-submissions at this time." While that finding stays, keep the uploaded draft
-and submit it when OpenAI accepts skills-only submissions again.
+OpenAI checks each skill before it enables submission. Wait for all checks to pass.
+The publisher must confirm the attestations for each upload.
+After approval, select the approved version and choose **Publish Version**.
 
 After approval and publication:
 
