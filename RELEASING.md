@@ -1,8 +1,8 @@
 # Plugin releases
 
-Fallow uses one explicit semantic version across its Claude marketplace entries,
-Claude manifest, Codex manifest, Cursor manifest, and the manifest of the
-`fallow-mod` plugin. Keep those versions synchronized so the
+Fallow uses one semantic version for its Claude marketplace entries and the
+plugin manifests for Claude, Codex, Grok Build (formerly Cursor), and
+`fallow-mod`. Keep those versions synchronized so the
 same source commit identifies the same public plugin release everywhere.
 Claude's `plugin.json` remains the runtime authority. The marketplace copy is
 retained as matching directory metadata and is checked against that authority.
@@ -124,7 +124,7 @@ note after 20 seconds.
 `fallowVersion` in `source-lock.json` is the single source of truth for the
 published `fallow` npm release that every launcher in this repository pins.
 `codex-app/src/server/fallow-cli.ts` imports `fallowVersion` from
-`source-lock.json`, and `Validate` checks every skill, the Cursor manifest,
+`source-lock.json`, and `Validate` checks every skill, the Grok Build manifest,
 `README.md`, and the built `fallow/codex-app/server.mjs` against it.
 
 To raise the pinned Fallow release by hand:
