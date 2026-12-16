@@ -801,7 +801,7 @@ Behavior you can rely on:
 
 ### `.codex/hooks.json`
 
-Codex reads the same PreToolUse shape and runs the same gate script from `.codex/hooks/fallow-gate.sh`. Codex runs hook commands from the session directory and sets no project directory variable. The handler finds the install root at run time: the git top level of the session directory, from `git rev-parse --show-cdup` (git runs with `safe.bareRepository=explicit`) plus the path of the install root below it, which `fallow agent install --without mcp` writes. Outside a git work tree the top level is the session directory. The handler runs only the script of that root, from that root, so each clone and linked worktree keeps the gate. It exits 0 without a gate when the top level is inside the work tree of another repository (a nested repository; a work tree at `$HOME` does not count), or when the walk from the session directory finds a `.git` entry before the install root. A linked worktree that the outer repository lists in `git worktree list` is its own checkout and keeps the gate. A submodule or another repository nested in a work tree gets no Codex gate: install the gate in the outer repository. `fallow agent install --without mcp` and `fallow agent status` print a warning for such an install root. `fallow agent status` reports a fallow handler that differs from this form as `stale`:
+Codex reads the same PreToolUse shape and runs the same gate script from `.codex/hooks/fallow-gate.sh`. Codex runs hook commands from the session directory and sets no project directory variable. The handler finds the install root at run time: the git top level of the session directory, from `git rev-parse --show-cdup` (git runs with `safe.bareRepository=explicit`) plus the path of the install root below it, which `fallow agent install` writes. Outside a git work tree the top level is the session directory. The handler runs only the script of that root, from that root, so each clone and linked worktree keeps the gate. It exits 0 without a gate when the top level is inside the work tree of another repository (a nested repository; a work tree at `$HOME` does not count), or when the walk from the session directory finds a `.git` entry before the install root. A linked worktree that the outer repository lists in `git worktree list` is its own checkout and keeps the gate. A submodule or another repository nested in a work tree gets no Codex gate: install the gate in the outer repository. `fallow agent install` and `fallow agent status` print a warning for such an install root. `fallow agent status` reports a fallow handler that differs from this form as `stale`:
 
 ```json
 {
@@ -812,7 +812,7 @@ Codex reads the same PreToolUse shape and runs the same gate script from `.codex
         "hooks": [
           {
             "type": "command",
-            "command": "<the handler command that fallow agent install --without mcp writes>"
+            "command": "<the handler command that fallow agent install writes>"
           }
         ]
       }
@@ -826,7 +826,7 @@ Codex loads project hooks only when the project `.codex/` layer is trusted, and 
 Excerpt of the `AGENTS.md` routing block (written for Codex, also read by other agents; the template is `crates/cli/src/setup_hooks/agents_block.md`). The block follows the installed gate. With `--strict`, or a strict gate script from an earlier install, it says that a runtime error blocks the commit or push. Otherwise it says that a runtime error does not block. The `audit.gate` hint uses the syntax of the fallow config file of the project:
 
 ```md
-Fallow checks the changed code before each `git commit` and `git push`. In Claude Code and Codex, a PreToolUse hook from `fallow agent install --without mcp` runs this check and blocks the command when the verdict is `fail`. When no hook runs the gate, run `fallow audit --format json --quiet --explain --gate-marker agent` before each commit and push.
+Fallow checks the changed code before each `git commit` and `git push`. In Claude Code and Codex, a PreToolUse hook from `fallow agent install` runs this check and blocks the command when the verdict is `fail`. When no hook runs the gate, run `fallow audit --format json --quiet --explain --gate-marker agent` before each commit and push.
 ```
 
 Keep `fallow audit` in CI alongside this local gate. The hooks run only for Claude Code and Codex, not for human pushes or other agents, so they are a reinforcement layer rather than a replacement for server-side enforcement.

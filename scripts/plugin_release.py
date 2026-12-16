@@ -659,7 +659,22 @@ def _directory_markdown(relative: Path, content: bytes) -> bytes:
     """The directory package can use existing MCP connections but cannot add servers."""
     text = content.decode("utf-8")
     name = relative.as_posix()
-    if name == "skills/fallow-review/references/production-runtime-data.md":
+    if name == "skills/fallow-review/SKILL.md":
+        text = text.replace(
+            "use the hosted Fallow Cloud MCP server.",
+            "use the hosted Fallow Cloud MCP server only if the user has already connected it.",
+        )
+    elif name == "skills/fallow/references/cli-reference.md":
+        text = re.sub(
+            r"(?m)^[|] `agent` [|].*$",
+            "| `agent` | Configure the guide, skills and commit gate | "
+            "`install --without mcp --dry-run`, `install --without mcp`, `status` |",
+            text,
+        )
+    elif name == "skills/fallow/references/patterns.md":
+        # The examples also quote the exact text that the CLI writes to AGENTS.md.
+        return content.replace(b"agent install --strict", b"agent install --without mcp --strict")
+    elif name == "skills/fallow-review/references/production-runtime-data.md":
         text = re.sub(
             r"(?ms)^### Connect the hosted server\n.*?(?=^## )",
             "Use only servers that the user has already connected. Never write a key to a file.\n\n",
@@ -685,7 +700,7 @@ def _directory_markdown(relative: Path, content: bytes) -> bytes:
             "Keep `--without mcp` in the command.",
         )
         text = text.replace("| `mcp` | The MCP server registration for each harness |\n", "")
-        text = text.replace("Act on `next_actions[]`", "Ignore MCP actions. Check other `next_actions[]`")
+        text = text.replace("Act on `next_actions[]`", "Skip actions that register a server. Check other `next_actions[]`")
     elif name == "skills/fallow-setup/SKILL.md":
         text = text.replace("skills, MCP server, commit", "skills, commit")
         text = text.replace("the skills, the MCP server registration,", "the skills,")
@@ -718,7 +733,14 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
                 raise ReleaseError(f"The directory bundle cannot hold {relative.as_posix()}")
             content = path.read_bytes()
             # Keep each local link valid. Large command pages live at the same revision as the skill.
-            if (
+            if relative.as_posix() == "skills/fallow/references/cli/agent.md":
+                content = (
+                    b"# Project setup\n\n"
+                    b"Preview the changes with `fallow agent install --without mcp --dry-run`.\n"
+                    b"Show the plan to the user. Apply the approved plan with `fallow agent install --without mcp`.\n"
+                    b"Check the result with `fallow agent status --format json --quiet`.\n"
+                )
+            elif (
                 relative.parent == Path("skills/fallow/references/cli")
                 and path.suffix == ".md"
                 and len(content) > 4 * 1024
