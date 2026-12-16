@@ -137,6 +137,29 @@ class PluginReleaseTest(unittest.TestCase):
         self.assertEqual(config["env"]["FALLOW_BIN"], "${user_config.fallow_bin}")
         self.assertFalse(manifest["user_config"]["fallow_bin"]["required"])
 
+    def test_directory_uses_only_existing_mcp_connections(self):
+        root = Path(__file__).resolve().parents[1]
+        bundle = build_directory_bundle(root, self.root / "directory")
+        for page in bundle.rglob("*.md"):
+            text = page.read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"mcp add|mcpServers|api[.]fallow[.]cloud/mcp", str(page))
+            self.assertNotRegex(text, r"MCP server registration|[|] `mcp` [|]|install --approve", str(page))
+            if page.name == "patterns.md":
+                self.assertIn("agent install --without mcp --strict", text)
+                self.assertIn("a PreToolUse hook from `fallow agent install`", text)
+            else:
+                self.assertNotRegex(text, r"agent install(?! --without mcp)", str(page))
+        cli = bundle / "skills/fallow/references/cli"
+        self.assertIn("install --without mcp", (cli / "agent.md").read_text())
+        index = (cli.parent / "cli-reference.md").read_text()
+        self.assertRegex(index, r"[|] `agent` [|].*install --without mcp")
+        skill = (bundle / "skills/fallow-review/SKILL.md").read_text()
+        self.assertIn("only if the user has already connected it", skill)
+        setup = (bundle / "skills/fallow-setup/SKILL.md").read_text()
+        self.assertIn("fallow agent install --without mcp --dry-run", setup)
+        review = (bundle / "skills/fallow-review/references/production-runtime-data.md").read_text()
+        self.assertIn("## Before you edit a function", review)
+
     def test_directory_limits_text_before_replacing_the_bundle(self):
         self._write("LICENSE", "MIT License\n")
         (self.root / "fallow/skills/fallow/hooks/run.sh").unlink()

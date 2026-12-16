@@ -38,11 +38,11 @@ A dev dependency pins one Fallow version for every developer, every agent, and C
 
 ## Agent wiring
 
-`fallow agent install` wires Fallow into Claude Code, Codex, and Cursor in one pass. It detects the harnesses from the project, the home directory, and the session environment. `--harness` selects them explicitly.
+`fallow agent install --without mcp` wires Fallow into Claude Code, Codex, and Cursor in one pass. It detects the harnesses from the project, the home directory, and the session environment. `--harness` selects them explicitly.
 
-1. Run `fallow agent install --dry-run --format json --quiet`. Each entry in `steps[]` has a `step`, a `status`, and a `path`. Show the plan to the user.
-2. Run `fallow agent install`. Add `--without <step>` to skip a step. The steps are `guide`, `skill`, `mcp`, and `hooks`.
-3. Run `fallow agent status --format json --quiet`. Check only the entries of the harnesses that step 1 selected. Status also lists the other harnesses (for example `.cursor/mcp.json` in a Claude-only project) as `absent`, which is correct. Act on `next_actions[]` for a `stale` entry of a selected harness.
+1. Run `fallow agent install --without mcp --dry-run --format json --quiet`. Each entry in `steps[]` has a `step`, a `status`, and a `path`. Show the plan to the user.
+2. Run `fallow agent install --without mcp`. Add `--without <step>` to skip a step. Keep `--without mcp` in the command.
+3. Run `fallow agent status --format json --quiet`. Check only the entries of the harnesses that step 1 selected. Status also lists the other harnesses (for example `.cursor/mcp.json` in a Claude-only project) as `absent`, which is correct. Skip actions that register a server. Check other `next_actions[]` for a `stale` entry of a selected harness.
 
 The steps write these items:
 
@@ -50,7 +50,6 @@ The steps write these items:
 |---|---|
 | `guide` | The `AGENTS.md` guide (the gate and a pointer to the `fallow` skill), and an `@AGENTS.md` import in `CLAUDE.md` for Claude Code |
 | `skill` | The Fallow skills under `.claude/skills/` and `.agents/skills/` |
-| `mcp` | The MCP server registration for each harness |
 | `hooks` | The commit and push gate: a PreToolUse hook for Claude Code (`.claude/settings.json`) and for Codex (`.codex/hooks.json`), plus a routing block in `AGENTS.md` |
 
 Exit code 2 means that a step is `refused` or `failed`. Read the `reason` of that step. `skill_name_taken` means that a skill with the same name exists and Fallow did not write it. Do not pass `--force` without the approval of the user.

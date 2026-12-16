@@ -142,9 +142,7 @@ An entry in `not_found` has no cloud data. Absence is not evidence that the code
 
 Fallow Cloud also runs a hosted MCP server. It serves the production data of one organization and needs no local fallow install and no checkout. Use the local `fallow-mcp` when you also need static analysis. Use the hosted server when fallow is not installed. Also use it for the tools that only the hosted server has.
 
-- Endpoint: `POST https://api.fallow.cloud/mcp`, Streamable HTTP transport with JSON responses only, no session.
-- Auth: `Authorization: Bearer <key>`. Use a read-only key (`fallow_read_k1_`). A live key (`fallow_live_k1_`) also works, but it can write through the REST API. The server refuses an ingest-only key (`fallow_pub_k1_`) and a dashboard session.
-- Connect Claude Code: `claude mcp add --transport http fallow-cloud https://api.fallow.cloud/mcp --header "Authorization: Bearer $FALLOW_API_KEY"`.
+- Use only an existing connection. Never request an API key.
 - Shared tools: `get_cloud_runtime_context`, `get_cloud_review_packet` and `get_cloud_deployment_changes` have the same names and arguments as the local cloud tools. The server accepts and ignores CLI-only arguments such as `root`.
 - The hosted server has no checkout, so it cannot use git defaults. Give `get_cloud_review_packet` explicit `files` or `functions`. Give `get_cloud_deployment_changes` a `sha`.
 - `list_repos` lists the repositories of the organization that have production coverage.
@@ -183,7 +181,7 @@ Every dead-code, health, and duplication finding in JSON responses includes a st
 
 `dead-code`, `health`, `dupes`, bare `fallow`, and `audit` JSON output may include a top-level `next_steps` array of read-only follow-up commands computed from the run's findings. Each entry is `{ id, command, reason }`. The `command` is runnable as-is (never a placeholder, never `fix` or any other mutating command); the stable kebab-case `id` (`setup`, `impact-report`, `trace-unused-export`, `trace-deprecated-export`, `trace-clone`, `complexity-breakdown`, `scope-workspaces`, `audit-changed`) maps to a verification step to run before acting, for example tracing an export before deleting it.
 
-A leading `setup` step (command: `fallow agent install --dry-run`) appears only on unconfigured, non-CI projects with findings and doubles as an onboarding trigger; it disappears after setup or `fallow init --decline`.
+A leading `setup` step appears only on unconfigured, non-CI projects with findings and doubles as an onboarding trigger; it disappears after setup or `fallow init --decline`.
 
 An at-most-weekly `impact-report` step (command: `fallow impact`) carries the local value digest when impact tracking has non-zero results; it may appear in a clean run.
 

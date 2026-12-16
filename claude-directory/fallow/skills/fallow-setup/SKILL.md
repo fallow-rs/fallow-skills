@@ -12,7 +12,7 @@ This skill sets up the code-quality toolchain of a JavaScript or TypeScript repo
 ## When to Use
 - Create a new JavaScript or TypeScript project with quality checks from the start.
 - Add code-health checks or a CI quality gate to an existing repository.
-- Make a repository ready for coding agents (skills, MCP server, commit and push gate).
+- Make a repository ready for coding agents (skills, commit and push gate).
 - Consolidate dead-code, duplication, architecture, dependency, and changed-code analysis.
 
 ## When NOT to Use
@@ -35,7 +35,7 @@ This skill sets up the code-quality toolchain of a JavaScript or TypeScript repo
 1. **Inspect the repository.** Detect the package manager, formatter, linter, TypeScript config, CI provider, and existing analysis tools (Knip, jscpd, dependency-cruiser). See [Tooling detection](references/tooling-detection.md).
 2. **Get the recommendation.** Run `fallow recommend --format json --quiet`. This command is read-only. Apply each `auto` decision. Tell the user about each `default` decision. Ask the user about each `taste` decision, or keep the current value. See [Configure and install](references/configure-and-install.md).
 3. **Install Fallow** as a dev dependency with the detected package manager, for example `pnpm add -D fallow`.
-4. **Wire the agents.** Run `fallow agent install --dry-run --format json --quiet`, show the plan, then run `fallow agent install`. This step writes the skills, the MCP server registration, the `AGENTS.md` guide, and the commit and push gate. For Claude Code and Codex the gate is a PreToolUse hook that blocks a failing commit or push. Codex runs the hook only after the user trusts it in `/hooks`. Other agents read the instruction block in `AGENTS.md`. Check the result with `fallow agent status --format json --quiet`.
+4. **Wire the agents.** Run `fallow agent install --without mcp --dry-run --format json --quiet`, show the plan, then run `fallow agent install --without mcp`. This step writes the skills, the `AGENTS.md` guide, and the commit and push gate. For Claude Code and Codex the gate is a PreToolUse hook that blocks a failing commit or push. Codex runs the hook only after the user trusts it in `/hooks`. Other agents read the instruction block in `AGENTS.md`. Check the result with `fallow agent status --format json --quiet`.
 5. **Add a CI gate.** Add a changed-code gate (`fallow audit`) or a whole-project gate. When the first run has many findings, save a baseline of the existing debt so that the gate fails only on new findings. See [CI gate](references/ci-gate.md).
 6. **Split the responsibilities.** Each tool keeps one job:
    - Formatting: Oxfmt.
@@ -47,5 +47,5 @@ This skill sets up the code-quality toolchain of a JavaScript or TypeScript repo
 
 ## References
 - [Tooling detection](references/tooling-detection.md): the files to inspect, the responsibility split, and the parity check.
-- [Configure and install](references/configure-and-install.md): the `recommend` decision tiers, config migration, the dev dependency, and `agent install`.
+- [Configure and install](references/configure-and-install.md): the `recommend` decision tiers, config migration, the dev dependency, and `agent install --without mcp`.
 - [CI gate](references/ci-gate.md): the GitHub Action, the GitLab template, the CLI gate, and baselines.

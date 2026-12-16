@@ -655,6 +655,59 @@ licensed.
 """
 
 
+def _directory_markdown(relative: Path, content: bytes) -> bytes:
+    """The directory package can use existing MCP connections but cannot add servers."""
+    text = content.decode("utf-8")
+    name = relative.as_posix()
+    if name == "skills/fallow-review/SKILL.md":
+        text = text.replace(
+            "use the hosted Fallow Cloud MCP server.",
+            "use the hosted Fallow Cloud MCP server only if the user has already connected it.",
+        )
+    elif name == "skills/fallow/references/cli-reference.md":
+        text = re.sub(
+            r"(?m)^[|] `agent` [|].*$",
+            "| `agent` | Configure the guide, skills and commit gate | "
+            "`install --without mcp --dry-run`, `install --without mcp`, `status` |",
+            text,
+        )
+    elif name == "skills/fallow/references/patterns.md":
+        # The examples also quote the exact text that the CLI writes to AGENTS.md.
+        return content.replace(b"agent install --strict", b"agent install --without mcp --strict")
+    elif name == "skills/fallow-review/references/production-runtime-data.md":
+        text = re.sub(
+            r"(?ms)^### Connect the hosted server\n.*?(?=^## )",
+            "Use only servers that the user has already connected. Never write a key to a file.\n\n",
+            text,
+        )
+        text = text.replace("runs at `https://api.fallow.cloud/mcp`", "requires an existing connection")
+    elif name == "skills/fallow/references/mcp.md":
+        text = text.replace(" (command: `fallow agent install --dry-run`)", "")
+        text = re.sub(
+            r"(?m)^- Endpoint: .*api\.fallow\.cloud/mcp.*\n- Auth: .*\n- Connect Claude Code: .*\n",
+            "- Use only an existing connection. Never request an API key.\n",
+            text,
+        )
+    elif name == "skills/fallow/SKILL.md":
+        text = re.sub(
+            r"(?m)^Fallow Cloud also runs a hosted MCP server at .*",
+            "Use the hosted Fallow Cloud tools only if the user has already connected them.",
+            text,
+        )
+    elif name == "skills/fallow-setup/references/configure-and-install.md":
+        text = text.replace(
+            "The steps are `guide`, `skill`, `mcp`, and `hooks`.",
+            "Keep `--without mcp` in the command.",
+        )
+        text = text.replace("| `mcp` | The MCP server registration for each harness |\n", "")
+        text = text.replace("Act on `next_actions[]`", "Skip actions that register a server. Check other `next_actions[]`")
+    elif name == "skills/fallow-setup/SKILL.md":
+        text = text.replace("skills, MCP server, commit", "skills, commit")
+        text = text.replace("the skills, the MCP server registration,", "the skills,")
+    text = re.sub(r"\bagent install\b(?! --without mcp)", "agent install --without mcp", text)
+    return text.encode("utf-8")
+
+
 def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
     """The files of the skills-only bundle that the Claude plugin directory lists."""
     plugin_root = repo_root / PLUGIN_ROOT
@@ -680,7 +733,14 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
                 raise ReleaseError(f"The directory bundle cannot hold {relative.as_posix()}")
             content = path.read_bytes()
             # Keep each local link valid. Large command pages live at the same revision as the skill.
-            if (
+            if relative.as_posix() == "skills/fallow/references/cli/agent.md":
+                content = (
+                    b"# Project setup\n\n"
+                    b"Preview the changes with `fallow agent install --without mcp --dry-run`.\n"
+                    b"Show the plan to the user. Apply the approved plan with `fallow agent install --without mcp`.\n"
+                    b"Check the result with `fallow agent status --format json --quiet`.\n"
+                )
+            elif (
                 relative.parent == Path("skills/fallow/references/cli")
                 and path.suffix == ".md"
                 and len(content) > 4 * 1024
@@ -691,6 +751,8 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
                         raise ReleaseError("Expected a full commit SHA in source-lock.json")
                 url = f"https://github.com/fallow-rs/fallow/blob/{commit}/npm/fallow/{relative.as_posix()}"
                 content = f"[Read the full {path.stem} reference]({url}).\n".encode()
+            elif path.suffix == ".md":
+                content = _directory_markdown(relative, content)
             files[relative.as_posix()] = content
     size = sum(len(data) for name, data in files.items() if not name.endswith(".png"))
     if size > DIRECTORY_TEXT_LIMIT:
