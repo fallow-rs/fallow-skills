@@ -17,6 +17,12 @@ Agent skills for [fallow](https://github.com/fallow-rs/fallow), which helps you 
 
 ## Quick Start
 
+| Install method | Commit and push gate |
+| --- | --- |
+| Claude Code marketplace | Yes |
+| Codex marketplace | Yes, after you trust the hook |
+| Cursor, Agent Skills CLI or the skills-only directory packages | No |
+
 ### Agent Skills CLI
 
 ```bash
@@ -61,6 +67,15 @@ codex plugin marketplace add fallow-rs/fallow-skills
 codex plugin add fallow@fallow-skills
 ```
 
+To enable the [commit gate](fallow/README.md), open `/hooks` in the Codex CLI.
+Select `PreToolUse`. Review the `Bash` hook from `fallow@fallow-skills`.
+Press `t` to trust it.
+Codex skips the hook until you trust it. Review it again if the definition changes.
+
+The gate needs `jq` and a global `fallow` on your `PATH`.
+In projects with a Fallow config or dependency, the gate runs `fallow audit` before `git commit` and `git push`.
+A `fail` verdict blocks the command.
+
 In the Codex desktop app, this install also adds the **Fallow app**: a code
 health dashboard in the sidebar, a **Code Health** tab beside each thread,
 **@Fallow** mentions for findings, a `.fallowrc.json` editor with an impact
@@ -77,9 +92,8 @@ plugin adds the Fallow skills and the fallow MCP server
 (`npx --yes --prefix ${userHome} --package fallow@3.58.0 fallow-mcp`, an exact
 release). The
 `--prefix` flag makes npx resolve fallow from your home folder, so a
-`fallow-mcp` in the `node_modules` of the opened project does not run. The
-Claude Code commit gate and the statusline command are not in the Cursor
-plugin.
+`fallow-mcp` in the `node_modules` of the opened project does not run.
+Cursor omits the commit gate and the statusline command.
 
 To install the plugin locally:
 

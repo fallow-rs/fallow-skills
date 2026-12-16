@@ -119,6 +119,42 @@ test("hooks.json has only the hooks key, because Codex refuses any other key", (
   assert.deepEqual(Object.keys(config), ["hooks"]);
 });
 
+const codexManifest = JSON.parse(readFileSync(join(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
+
+test("Codex declares the shared Bash gate exactly once", () => {
+  assert.equal(codexManifest.hooks, "./hooks/hooks.json");
+  const config = JSON.parse(readFileSync(join(pluginRoot, codexManifest.hooks), "utf8"));
+  assert.equal(config.hooks.PreToolUse.length, 1);
+  assert.equal(config.hooks.PreToolUse[0].hooks.length, 1);
+});
+
+for (const verdict of ["fail", "pass"]) {
+  test(`Codex PreToolUse handles a ${verdict} verdict for git commit`, { skip }, () => {
+    const fixture = makeCase({ fallowJson: { verdict, summary: {} }, fallowExit: verdict === "fail" ? 1 : 0 });
+    const config = JSON.parse(readFileSync(join(pluginRoot, codexManifest.hooks), "utf8"));
+    const [handler] = config.hooks.PreToolUse[0].hooks;
+    const result = spawnSync("/bin/sh", ["-c", handler.command], {
+      cwd: fixture.home,
+      encoding: "utf8",
+      env: { HOME: fixture.home, PATH: fixture.bin, PLUGIN_ROOT: pluginRoot, CLAUDE_PLUGIN_ROOT: pluginRoot },
+      input: JSON.stringify({
+        session_id: "test",
+        cwd: fixture.project,
+        hook_event_name: "PreToolUse",
+        tool_name: "Bash",
+        tool_input: { command: "git commit -m change" },
+        tool_use_id: "call_1",
+      }),
+    });
+    assert.equal(result.status, verdict === "fail" ? 2 : 0, result.stderr);
+    assert.equal(result.stdout, "");
+    if (verdict === "fail") assert.match(result.stderr, /blocked by fallow/);
+    else assert.equal(result.stderr, "");
+    assert.equal(auditCalls(fixture).length, 1);
+    assert.ok(auditCalls(fixture)[0].endsWith(` @ ${fixture.project}`));
+  });
+}
+
 test("a command that is not a git commit or push passes without an audit", { skip }, () => {
   const fixture = makeCase({ fallowJson: { verdict: "fail" } });
   const result = runGate(fixture, "git status && ls");

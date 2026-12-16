@@ -32,7 +32,7 @@ In an earlier version, add the marketplace first:
   a local statusline setting.
 - `analyze`: the `/fallow:analyze` command, which opens the Fallow dashboard for
   the project of the session. Add `changed` to analyze only the changed files.
-- Commit gate: a Claude Code `PreToolUse` hook that runs
+- Claude Code and Codex share a `PreToolUse` hook for `Bash`. The hook runs
   `fallow audit --format json --quiet --explain --gate-marker agent` before
   `git commit` and `git push`, and blocks the command on a `fail` verdict. It
   runs only in a project that chose fallow: a `.fallowrc.json`,
@@ -61,8 +61,8 @@ In an earlier version, add the marketplace first:
   `npm install -g fallow` or `cargo install fallow-cli`. The global fallow
   can have another version than the `fallow` that the project pins. A
   missing fallow, a missing jq or a fallow version below 2.85.0 allows the
-  command with a notice. Set
-  `FALLOW_PLUGIN_GATE=off` in the environment of Claude Code to turn it off.
+  command with a notice. To disable the gate, set `FALLOW_PLUGIN_GATE=off`
+  before you start Claude Code or Codex.
 
 - Fallow app (Codex desktop): a local MCP server and MCP App in `codex-app/`.
   It adds the Fallow dashboard to the sidebar, a Code Health tab beside each
@@ -79,16 +79,19 @@ In an earlier version, add the marketplace first:
   the web do not start it.
 - `fallow-codex-onboarding`: the setup skill that Codex runs after install.
 
-Codex receives the skills, their referenced assets and the Fallow app. Codex
-also loads the commit gate from `hooks/hooks.json` after you trust it. Claude
-Code also discovers the optional statusline command and starts the Fallow app.
+The Codex marketplace plugin declares `./hooks/hooks.json` in `.codex-plugin/plugin.json`.
+Open [`/hooks`](https://developers.openai.com/codex/hooks) in the Codex CLI and select `PreToolUse`.
+Review the `Bash` command from `fallow@fallow-skills`.
+Press `t` to trust the hook. Codex skips new or changed hooks until you trust them.
+
+Claude Code also discovers the optional statusline command and starts the Fallow app.
 Outside Codex, the app analyzes the first folder root that the client sends.
 `fallow agent install`, which the `fallow-setup` skill runs, registers the separate fallow MCP
 server for each project. Fallow does not require a remote MCP server.
 
 The OpenAI plugin directory takes skills-only plugins, so its ZIP leaves out the
-Fallow app and the onboarding skill. `.codex-plugin/skills-only.json` sets the
-listing text for that ZIP.
+commit gate, the Fallow app and the onboarding skill.
+`.codex-plugin/skills-only.json` sets the listing text for that ZIP.
 
 `evals/` holds the activation and setup eval suite. See
 [evals/README.md](evals/README.md).

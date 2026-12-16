@@ -109,10 +109,9 @@ jobs:
           assert entry["source"] == {"source": "local", "path": "./fallow"}
           assert entry["policy"]["installation"] == "AVAILABLE"
 
-          # The Claude plugin bundles hooks/ and evals/ at the plugin root. The Codex manifest must not reference them, and the
-          # submission archive below must not contain them.
-          for field in ("apps", "hooks"):
-              assert field not in manifest, f"Codex manifest must not define {field}"
+          assert "apps" not in manifest
+          assert manifest["hooks"] == "./hooks/hooks.json"
+          assert (root / manifest["hooks"]).is_file()
 
           # The Fallow app: a bundled MCP server that only the marketplace install loads. The
           # skills-only overlay keeps it out of the directory submission.
@@ -194,8 +193,7 @@ jobs:
           assert manifest["skills"] == "./skills/"
           assert any((root / "skills").glob("*/SKILL.md"))
 
-          # The commands/ folder and hooks/hooks.json are for Claude Code. An explicit field stops
-          # the Cursor folder discovery of each one.
+          # The empty fields stop Cursor from loading the commands and hooks of other clients.
           assert manifest["commands"] == []
           assert manifest["hooks"] == {"version": 1, "hooks": {}}
 
@@ -255,6 +253,7 @@ jobs:
               assert not any(name.startswith(("codex-app/", "skills/fallow-codex-onboarding/")) for name in names)
               packaged = json.loads(bundle.read(".codex-plugin/plugin.json"))
               assert "mcpServers" not in packaged and "extensions" not in packaged
+              assert "hooks" not in packaged
           PY
 
       # Not redundant with the PRIVATE_MARKERS guard in check-source-contract.mjs:
