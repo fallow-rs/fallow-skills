@@ -1,6 +1,6 @@
 {
   "name": "fallow",
-  "version": "1.4.301",
+  "version": "1.4.302",
   "description": "Keep TypeScript and JavaScript codebases clean with fallow: dead code, duplication, architecture rules, complexity, and PR gates",
   "author": {
     "name": "Bart Waardenburg",
@@ -20,6 +20,7 @@
     "typescript"
   ],
   "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
   "mcpServers": "./codex-app/mcp.json",
   "extensions": {
     "com.openai": {

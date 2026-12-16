@@ -1,5 +1,5 @@
 {
-  "$comment": "Skills-only listing for the OpenAI plugin directory. scripts/plugin_release.py package removes mcpServers and extensions, leaves out omitSkills, and applies this interface over the manifest. The local marketplace install keeps the full manifest and the Fallow app.",
+  "$comment": "Skills-only listing for the OpenAI plugin directory. scripts/plugin_release.py package removes mcpServers, extensions and hooks, leaves out omitSkills, and applies this interface over the manifest. The local marketplace install keeps the full manifest and the Fallow app.",
   "omitSkills": [
     "fallow-codex-onboarding",
     "cargo-fallow"

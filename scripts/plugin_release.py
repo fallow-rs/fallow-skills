@@ -402,7 +402,7 @@ def _collect_component(path: Path) -> set[Path]:
 
 SKILLS_ONLY_OVERLAY = Path(".codex-plugin/skills-only.json")
 # Fields that only the local marketplace install can use. The directory takes skills only.
-APP_ONLY_FIELDS = ("mcpServers", "extensions")
+MARKETPLACE_ONLY_FIELDS = ("mcpServers", "extensions", "hooks")
 OVERLAY_INTERFACE_FIELDS = ("shortDescription", "longDescription", "capabilities", "defaultPrompt")
 
 
@@ -411,15 +411,14 @@ def _skills_only_manifest(
 ) -> tuple[dict[str, object], set[str]]:
     """Return the manifest for the skills-only ZIP and the skill folders it leaves out.
 
-    A manifest that declares an MCP server must ship `.codex-plugin/skills-only.json`, so the
-    directory listing never describes an app that the ZIP does not contain.
+    The overlay removes the app and hook declarations from the directory listing.
     """
-    has_app = any(field in manifest for field in APP_ONLY_FIELDS)
+    needs_overlay = any(field in manifest for field in MARKETPLACE_ONLY_FIELDS)
     overlay_path = plugin_root / SKILLS_ONLY_OVERLAY
     if not overlay_path.is_file():
-        if has_app:
+        if needs_overlay:
             raise ReleaseError(
-                f"A manifest with {' or '.join(APP_ONLY_FIELDS)} needs {SKILLS_ONLY_OVERLAY} for the skills-only listing"
+                f"A manifest with {' or '.join(MARKETPLACE_ONLY_FIELDS)} needs {SKILLS_ONLY_OVERLAY} for the skills-only listing"
             )
         return manifest, set()
 
@@ -437,7 +436,7 @@ def _skills_only_manifest(
             f"{SKILLS_ONLY_OVERLAY} interface may only set {', '.join(OVERLAY_INTERFACE_FIELDS)}"
         )
 
-    result = {key: value for key, value in manifest.items() if key not in APP_ONLY_FIELDS}
+    result = {key: value for key, value in manifest.items() if key not in MARKETPLACE_ONLY_FIELDS}
     interface = manifest.get("interface", {})
     if isinstance(interface, dict):
         result["interface"] = {**interface, **interface_overlay}
@@ -473,10 +472,6 @@ def _submission_files(plugin_root: Path) -> tuple[str, set[Path], bytes]:
         for path in _collect_component(skills)
         if path.relative_to(skills).parts[0] not in omitted_skills
     )
-    if manifest.get("hooks"):
-        files.update(
-            _collect_component(_resolve_component(plugin_root, manifest["hooks"], "hooks"))
-        )
     for field in ("composerIcon", "logo"):
         if interface.get(field):
             asset = _resolve_component(plugin_root, interface[field], f"interface.{field}")

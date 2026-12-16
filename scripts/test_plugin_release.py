@@ -191,6 +191,7 @@ class PluginReleaseTest(unittest.TestCase):
         original = json.loads(manifest_path.read_text(encoding="utf-8"))
         cases = (
             ("mcpServers", "./codex-app/mcp.json", "needs .codex-plugin/skills-only.json"),
+            ("hooks", "./hooks/hooks.json", "needs .codex-plugin/skills-only.json"),
             ("extensions", {}, "needs .codex-plugin/skills-only.json"),
             ("apps", {}, "may not define apps"),
             ("screenshots", [], "may not include interface.screenshots"),
@@ -211,6 +212,9 @@ class PluginReleaseTest(unittest.TestCase):
         manifest_path = self.root / "fallow/.codex-plugin/plugin.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest["mcpServers"] = "./codex-app/mcp.json"
+        manifest["hooks"] = "./hooks/hooks.json"
+        self._write("fallow/hooks/hooks.json", "{}")
+        self._write("fallow/hooks/fallow-gate.sh", "#!/bin/sh\n")
         manifest["extensions"] = {"com.openai": {"onboardingSkill": "./skills/onboarding/SKILL.md"}}
         manifest["interface"]["shortDescription"] = "App and skills"
         manifest["interface"]["capabilities"] = ["Interactive", "Static analysis"]
@@ -236,6 +240,8 @@ class PluginReleaseTest(unittest.TestCase):
         self.assertNotIn(".codex-plugin/skills-only.json", names)
         self.assertNotIn("mcpServers", packaged)
         self.assertNotIn("extensions", packaged)
+        self.assertNotIn("hooks", packaged)
+        self.assertFalse(any(name.startswith("hooks/") for name in names))
         self.assertEqual(packaged["interface"]["shortDescription"], "Skills only")
         self.assertEqual(packaged["interface"]["capabilities"], ["Static analysis"])
         self.assertEqual(packaged["interface"]["logo"], "./assets/icon.png")
