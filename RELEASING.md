@@ -82,6 +82,10 @@ install. `python3 scripts/plugin_release.py directory-bundle` rebuilds the
 folder, CI fails when it is out of date, and the skill sync of fallow rebuilds
 it after each sync.
 
+The directory package can use existing MCP connections. It cannot register a server.
+The generator removes the hosted server setup instructions and adds `--without mcp` to the setup commands.
+The marketplace installation and the OpenAI ZIP retain the original instructions.
+
 The directory accepts up to 500 KiB of text from an unverified organization.
 The generator replaces CLI pages larger than 4 KiB with links to the source commit in `source-lock.json`.
 Readers need network access for those pages. The marketplace retains the complete files.
