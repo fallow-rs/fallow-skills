@@ -49,7 +49,7 @@ except ReleaseError as error:
     raise SystemExit(1)
 ' 2>&1); then
   echo "pre-commit: $sync_error" >&2
-  echo "All plugin manifests must carry the same version: the Claude, Codex and Cursor manifests" >&2
+  echo "All plugin manifests must carry the same version: the Claude, Codex and Grok Build manifests" >&2
   echo "of fallow, the manifest of fallow-mod, and the entries in .claude-plugin/marketplace.json." >&2
   echo "Run python3 scripts/plugin_release.py set-version <version> to set them all." >&2
   exit 1

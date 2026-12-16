@@ -150,9 +150,9 @@ jobs:
                   assert field in config_text, f"Missing {field} in {openai_config}"
           PY
 
-      # Checks the fields of the Cursor plugin schema (cursor/plugins, schemas/plugin.schema.json)
+      # Checks the fields of the Grok Build plugin schema (cursor/plugins, schemas/plugin.schema.json)
       # and the marketplace schema that this plugin uses.
-      - name: Validate Cursor plugin
+      - name: Validate Grok Build plugin
         run: |
           python3 - <<'PY'
           import json
@@ -178,14 +178,14 @@ jobs:
               "tags", "commands", "agents", "skills", "rules", "hooks", "variables", "mcpServers",
           }
           unknown = set(manifest) - allowed
-          assert not unknown, f"Unknown Cursor manifest fields: {sorted(unknown)}"
+          assert not unknown, f"Unknown Grok Build manifest fields: {sorted(unknown)}"
           assert name_pattern.fullmatch(manifest["name"]) and manifest["name"] == entry["name"]
           assert set(manifest["author"]) <= {"name", "email"}
           claude = json.loads((root / ".claude-plugin/plugin.json").read_text())
           for field in ("name", "displayName", "version", "description", "license"):
-              assert manifest[field] == claude[field], f"Cursor {field} differs from Claude"
+              assert manifest[field] == claude[field], f"Grok Build {field} differs from Claude"
 
-          # Cursor resolves each path from the plugin root and refuses `..` and absolute paths.
+          # Grok Build resolves each path from the plugin root and refuses `..` and absolute paths.
           for field in ("logo", "skills"):
               value = manifest[field]
               assert not value.startswith("/") and ".." not in Path(value).parts, field
@@ -193,12 +193,12 @@ jobs:
           assert manifest["skills"] == "./skills/"
           assert any((root / "skills").glob("*/SKILL.md"))
 
-          # The empty fields stop Cursor from loading the commands and hooks of other clients.
+          # The empty fields stop Grok Build from loading the commands and hooks of other clients.
           assert manifest["commands"] == []
           assert manifest["hooks"] == {"version": 1, "hooks": {}}
 
-          # The fallow MCP server, from the fallow npm package. Cursor reads no root mcp.json here.
-          # Cursor starts the server in the opened project. Without --prefix, npx runs a
+          # The fallow MCP server, from the fallow npm package. Grok Build reads no root mcp.json here.
+          # Grok Build starts the server in the opened project. Without --prefix, npx runs a
           # fallow-mcp from the node_modules of that project, so an untrusted project could
           # run its own code. The exact pin stops a new release from loading unasked, and
           # comes from `source-lock.json` (`fallowVersion`).

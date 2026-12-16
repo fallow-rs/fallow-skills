@@ -11,7 +11,7 @@
   <a href="https://github.com/fallow-rs/fallow"><img src="https://img.shields.io/badge/fallow-v3.58.0-orange" alt="fallow v3.58.0"></a>
 </p>
 
-Agent skills for [fallow](https://github.com/fallow-rs/fallow), which helps you keep TypeScript and JavaScript codebases clean without reading every line. One command catches dead code, duplication, architecture rule violations, import cycles, complexity hotspots, styling drift, and tests that miss bugs (`fallow mutation`). Fallow Cloud, the optional paid product, adds production coverage so agents can delete cold code and flag hot-path changes with proof. Zero config for over 150 frameworks. Works with any agent that supports the [Agent Skills](https://agentskills.io) specification: Claude Code, Cursor, OpenAI Codex, Windsurf, GitHub Copilot, Gemini CLI, Amp, and [30+ more](https://agentskills.io). See [Fallow for coding agents](https://fallow.tools/plugins) for the visual overview and store links.
+Agent skills for [fallow](https://github.com/fallow-rs/fallow), which helps you keep TypeScript and JavaScript codebases clean without reading every line. One command catches dead code, duplication, architecture rule violations, import cycles, complexity hotspots, styling drift, and tests that miss bugs (`fallow mutation`). Fallow Cloud, the optional paid product, adds production coverage so agents can delete cold code and flag hot-path changes with proof. Zero config for over 150 frameworks. Works with any agent that supports the [Agent Skills](https://agentskills.io) specification: Claude Code, Grok Build (formerly Cursor), OpenAI Codex, Windsurf, GitHub Copilot, Gemini CLI, Amp, and [30+ more](https://agentskills.io). See [Fallow for coding agents](https://fallow.tools/plugins) for the visual overview and store links.
 
 > **Linters enforce style. Formatters enforce consistency. Fallow enforces relevance.** Linters work file by file. TypeScript works type by type. Neither builds the full module graph, so neither can see what nothing depends on. Fallow does, in milliseconds. These skills teach agents *how* to use fallow effectively: which commands to run, what flags to use, how to interpret output, and how to avoid common pitfalls.
 
@@ -21,7 +21,7 @@ Agent skills for [fallow](https://github.com/fallow-rs/fallow), which helps you 
 | --- | --- |
 | Claude Code marketplace | Yes |
 | Codex marketplace | Yes, after you trust the hook |
-| Cursor, Agent Skills CLI or the skills-only directory packages | No |
+| Grok Build, Agent Skills CLI or the skills-only directory packages | No |
 
 ### Agent Skills CLI
 
@@ -85,15 +85,15 @@ send them to Codex with one click. The app runs the fallow CLI on your machine,
 inside the Codex sandbox of the thread when one is available. See
 [codex-app/README.md](codex-app/README.md) for every extension it uses.
 
-### Cursor
+### Grok Build
 
-The Cursor plugin manifest is at `fallow/.cursor-plugin/plugin.json`. The
+The Grok Build plugin manifest is at `fallow/.cursor-plugin/plugin.json`. The
 plugin adds the Fallow skills and the fallow MCP server
 (`npx --yes --prefix ${userHome} --package fallow@3.58.0 fallow-mcp`, an exact
 release). The
 `--prefix` flag makes npx resolve fallow from your home folder, so a
 `fallow-mcp` in the `node_modules` of the opened project does not run.
-Cursor omits the commit gate and the statusline command.
+Grok Build omits the commit gate and the statusline command.
 
 To install the plugin locally:
 
@@ -103,12 +103,12 @@ mkdir -p ~/.cursor/plugins/local
 cp -R fallow-skills/fallow ~/.cursor/plugins/local/fallow
 ```
 
-Then run **Developer: Reload Window** in Cursor, and open **Customize** to see
-the skills. Cursor skips a symlink to a folder outside
+Then run **Developer: Reload Window** in Grok Build, and open **Customize** to see
+the skills. Grok Build skips a symlink to a folder outside
 `~/.cursor/plugins/local`, so copy the folder. A team on a Teams or Enterprise
 plan can also add this repository as a team marketplace: open
 **Dashboard > Plugins & MCPs**, select **Add Marketplace**, and import the
-repository URL. Cursor reads `.cursor-plugin/marketplace.json` at the root.
+repository URL. Grok Build reads `.cursor-plugin/marketplace.json` at the root.
 
 ### Executor
 

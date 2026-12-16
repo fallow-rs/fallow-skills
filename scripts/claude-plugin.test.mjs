@@ -108,7 +108,7 @@ test("every fallow@X.Y.Z pin across the plugin, directory bundle, and README mat
 
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const readmePins = [...readme.matchAll(PINNED)].map((match) => match[1]);
-  assert.ok(readmePins.length > 0, "README.md must document the pinned Cursor MCP package");
+  assert.ok(readmePins.length > 0, "README.md must document the pinned Grok Build MCP package");
   assert.ok(
     readmePins.every((pin) => pin === pinned),
     `README.md pins ${readmePins.join(", ")}, not ${pinned}`,
