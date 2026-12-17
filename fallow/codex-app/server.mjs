@@ -36286,7 +36286,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
 
 // ../source-lock.json
-var source_lock_default = { fallowVersion: "3.58.0" };
+var source_lock_default = { fallowVersion: "3.59.0" };
 
 // ../agent-view/src/json.ts
 var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
