@@ -1,1 +1,1 @@
-[Read the full json-output reference](https://github.com/fallow-rs/fallow/blob/de9ea5b7d709b9c25975e5bc0e1ba9327a7ade24/npm/fallow/skills/fallow/references/cli/json-output.md).
+[Read the full json-output reference](https://github.com/fallow-rs/fallow/blob/ed6b737a7b39b79fff62cfafb605f32b2ce2fac2/npm/fallow/skills/fallow/references/cli/json-output.md).
