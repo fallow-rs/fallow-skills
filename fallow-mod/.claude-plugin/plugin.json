@@ -1,6 +1,6 @@
 {
   "name": "fallow-mod",
-  "version": "1.4.304",
+  "version": "1.4.305",
   "description": "Fallow mod for Claude Code: after a Read, Edit or Write of a source file, add the fallow file view to the tool result and the status line",
   "author": {
     "name": "Bart Waardenburg",
