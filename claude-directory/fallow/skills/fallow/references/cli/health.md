@@ -1,1 +1,1 @@
-[Read the full health reference](https://github.com/fallow-rs/fallow/blob/ed6b737a7b39b79fff62cfafb605f32b2ce2fac2/npm/fallow/skills/fallow/references/cli/health.md).
+[Read the full health reference](https://github.com/fallow-rs/fallow/blob/85057ee9116bba8f0fb0bf920dabfe2d0eaf6ac4/npm/fallow/skills/fallow/references/cli/health.md).
