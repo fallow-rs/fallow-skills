@@ -1,6 +1,6 @@
 {
   "name": "fallow",
-  "version": "1.4.311",
+  "version": "1.4.312",
   "description": "Keep TypeScript and JavaScript codebases clean with fallow: dead code, duplication, architecture rules, complexity, and PR gates",
   "author": {
     "name": "Bart Waardenburg",
