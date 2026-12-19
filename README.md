@@ -8,7 +8,7 @@
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
   <a href="https://github.com/fallow-rs/fallow-skills/actions/workflows/validate.yml"><img src="https://github.com/fallow-rs/fallow-skills/actions/workflows/validate.yml/badge.svg" alt="CI"></a>
   <a href="https://agentskills.io"><img src="https://img.shields.io/badge/Agent_Skills-compatible-8A2BE2" alt="Agent Skills"></a>
-  <a href="https://github.com/fallow-rs/fallow"><img src="https://img.shields.io/badge/fallow-v3.59.0-orange" alt="fallow v3.59.0"></a>
+  <a href="https://github.com/fallow-rs/fallow"><img src="https://img.shields.io/badge/fallow-v3.59.1-orange" alt="fallow v3.59.1"></a>
 </p>
 
 Agent skills for [fallow](https://github.com/fallow-rs/fallow), which helps you keep TypeScript and JavaScript codebases clean without reading every line. One command catches dead code, duplication, architecture rule violations, import cycles, complexity hotspots, styling drift, and tests that miss bugs (`fallow mutation`). Fallow Cloud, the optional paid product, adds production coverage so agents can delete cold code and flag hot-path changes with proof. Zero config for over 150 frameworks. Works with any agent that supports the [Agent Skills](https://agentskills.io) specification: Claude Code, Grok Build (formerly Cursor), OpenAI Codex, Windsurf, GitHub Copilot, Gemini CLI, Amp, and [30+ more](https://agentskills.io). See [Fallow for coding agents](https://fallow.tools/plugins) for the visual overview and store links.
@@ -89,7 +89,7 @@ inside the Codex sandbox of the thread when one is available. See
 
 The Grok Build plugin manifest is at `fallow/.cursor-plugin/plugin.json`. The
 plugin adds the Fallow skills and the fallow MCP server
-(`npx --yes --prefix ${userHome} --package fallow@3.59.0 fallow-mcp`, an exact
+(`npx --yes --prefix ${userHome} --package fallow@3.59.1 fallow-mcp`, an exact
 release). The
 `--prefix` flag makes npx resolve fallow from your home folder, so a
 `fallow-mcp` in the `node_modules` of the opened project does not run.
