@@ -610,6 +610,15 @@ DIRECTORY_MANIFEST_KEYS = (
 DIRECTORY_SKILL_EXCLUDES = {"fallow-codex-onboarding"}
 DIRECTORY_TEXT_LIMIT = 500 * 1024
 DIRECTORY_FILE_TYPES = {".md", ".json", ".yaml", ".yml", ".txt", ".png"}
+PATTERNS_EXEMPT_AGENT_INSTALL = re.compile(
+    r"(?:"
+    r"which `fallow (?:setup )?agent install` writes"
+    r"|`fallow (?:setup )?agent install` and `fallow (?:setup )?agent status` print a warning"
+    r"|<the handler command that fallow (?:setup )?agent install writes>"
+    r"|a PreToolUse hook from `fallow agent install`"
+    r"|`fallow setup agent install` adds a `PreToolUse` hook for Claude Code and Codex"
+    r")"
+)
 DIRECTORY_README = """# Fallow Code Analysis
 
 Fallow helps Claude keep TypeScript and JavaScript codebases clean without
@@ -666,14 +675,25 @@ def _directory_markdown(relative: Path, content: bytes) -> bytes:
         )
     elif name == "skills/fallow/references/cli-reference.md":
         text = re.sub(
-            r"(?m)^[|] `agent` [|].*$",
-            "| `agent` | Configure the guide, skills and commit gate | "
-            "`install --without mcp --dry-run`, `install --without mcp`, `status` |",
+            r"(?m)^[|] `((?:setup )?agent)` [|].*$",
+            r"| `\1` | Configure the guide, skills and commit gate | "
+            r"`install --without mcp --dry-run`, `install --without mcp`, `status` |",
             text,
         )
     elif name == "skills/fallow/references/patterns.md":
-        # The examples also quote the exact text that the CLI writes to AGENTS.md.
-        return content.replace(b"agent install --strict", b"agent install --without mcp --strict")
+        # Preserve the exact hook and AGENTS.md quotes that the CLI writes.
+        parts = PATTERNS_EXEMPT_AGENT_INSTALL.split(text)
+        matches = PATTERNS_EXEMPT_AGENT_INSTALL.findall(text)
+        rewritten = [
+            re.sub(r"\bagent install\b(?! --without mcp)", "agent install --without mcp", part)
+            for part in parts
+        ]
+        result = []
+        for idx, part in enumerate(rewritten):
+            result.append(part)
+            if idx < len(matches):
+                result.append(matches[idx])
+        return "".join(result).encode("utf-8")
     elif name == "skills/fallow-review/references/production-runtime-data.md":
         text = re.sub(
             r"(?ms)^### Connect the hosted server\n.*?(?=^## )",
@@ -682,7 +702,7 @@ def _directory_markdown(relative: Path, content: bytes) -> bytes:
         )
         text = text.replace("runs at `https://api.fallow.cloud/mcp`", "requires an existing connection")
     elif name == "skills/fallow/references/mcp.md":
-        text = text.replace(" (command: `fallow agent install --dry-run`)", "")
+        text = re.sub(r" \(command: `fallow (?:setup )?agent install --dry-run`\)", "", text)
         text = re.sub(
             r"(?m)^- Endpoint: .*api\.fallow\.cloud/mcp.*\n- Auth: .*\n- Connect Claude Code: .*\n",
             "- Use only an existing connection. Never request an API key.\n",
@@ -734,11 +754,16 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
             content = path.read_bytes()
             # Keep each local link valid. Large command pages live at the same revision as the skill.
             if relative.as_posix() == "skills/fallow/references/cli/agent.md":
+                command = (
+                    b"fallow setup agent"
+                    if re.search(rb"\bfallow setup agent\b", content)
+                    else b"fallow agent"
+                )
                 content = (
                     b"# Project setup\n\n"
-                    b"Preview the changes with `fallow agent install --without mcp --dry-run`.\n"
-                    b"Show the plan to the user. Apply the approved plan with `fallow agent install --without mcp`.\n"
-                    b"Check the result with `fallow agent status --format json --quiet`.\n"
+                    b"Preview the changes with `" + command + b" install --without mcp --dry-run`.\n"
+                    b"Show the plan to the user. Apply the approved plan with `" + command + b" install --without mcp`.\n"
+                    b"Check the result with `" + command + b" status --format json --quiet`.\n"
                 )
             elif (
                 relative.parent == Path("skills/fallow/references/cli")

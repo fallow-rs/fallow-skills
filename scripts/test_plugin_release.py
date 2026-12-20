@@ -8,6 +8,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from plugin_release import (
+    PATTERNS_EXEMPT_AGENT_INSTALL,
     ReleaseError,
     build_archive,
     build_desktop_extension,
@@ -137,28 +138,120 @@ class PluginReleaseTest(unittest.TestCase):
         self.assertEqual(config["env"]["FALLOW_BIN"], "${user_config.fallow_bin}")
         self.assertFalse(manifest["user_config"]["fallow_bin"]["required"])
 
-    def test_directory_uses_only_existing_mcp_connections(self):
-        root = Path(__file__).resolve().parents[1]
-        bundle = build_directory_bundle(root, self.root / "directory")
+    def _assert_directory_no_mcp_registration(self, bundle: Path, *, setup_prefix: bool):
+        cmd = "fallow setup agent" if setup_prefix else "fallow agent"
+        row_cmd = "setup agent" if setup_prefix else "agent"
+        hook_quote = (
+            "`fallow setup agent install` adds a `PreToolUse` hook for Claude Code and Codex"
+            if setup_prefix
+            else "a PreToolUse hook from `fallow agent install`"
+        )
         for page in bundle.rglob("*.md"):
             text = page.read_text(encoding="utf-8")
             self.assertNotRegex(text, r"mcp add|mcpServers|api[.]fallow[.]cloud/mcp", str(page))
             self.assertNotRegex(text, r"MCP server registration|[|] `mcp` [|]|install --approve", str(page))
+            if setup_prefix:
+                self.assertNotRegex(text, r"\bfallow agent\b", str(page))
             if page.name == "patterns.md":
-                self.assertIn("agent install --without mcp --strict", text)
-                self.assertIn("a PreToolUse hook from `fallow agent install`", text)
+                non_exempt = PATTERNS_EXEMPT_AGENT_INSTALL.sub("", text)
+                self.assertNotRegex(non_exempt, r"agent install(?! --without mcp)", str(page))
             else:
                 self.assertNotRegex(text, r"agent install(?! --without mcp)", str(page))
         cli = bundle / "skills/fallow/references/cli"
-        self.assertIn("install --without mcp", (cli / "agent.md").read_text())
-        index = (cli.parent / "cli-reference.md").read_text()
-        self.assertRegex(index, r"[|] `agent` [|].*install --without mcp")
-        skill = (bundle / "skills/fallow-review/SKILL.md").read_text()
+        patterns = (cli.parent / "patterns.md").read_text(encoding="utf-8")
+        self.assertIn(f"{cmd} install --without mcp --strict", patterns)
+        self.assertIn(hook_quote, patterns)
+        self.assertIn(f"<the handler command that {cmd} install writes>", patterns)
+        mcp = (cli.parent / "mcp.md").read_text(encoding="utf-8")
+        self.assertNotRegex(mcp, r"\(command: `fallow (?:setup )?agent install")
+        self.assertIn("Use only an existing connection. Never request an API key.", mcp)
+        configure = (bundle / "skills/fallow-setup/references/configure-and-install.md").read_text(encoding="utf-8")
+        self.assertIn(f"{cmd} install --without mcp", configure)
+        self.assertIn("Keep `--without mcp` in the command.", configure)
+        self.assertIn("Skip actions that register a server.", configure)
+        agent_page = (cli / "agent.md").read_text(encoding="utf-8")
+        self.assertIn(f"`{cmd} install --without mcp --dry-run`", agent_page)
+        self.assertIn(f"`{cmd} install --without mcp`", agent_page)
+        self.assertIn(f"`{cmd} status --format json --quiet`", agent_page)
+        index = (cli.parent / "cli-reference.md").read_text(encoding="utf-8")
+        self.assertRegex(index, rf"(?m)^[|] `{row_cmd}` [|].*install --without mcp")
+        self.assertNotRegex(index, rf"(?m)^[|] `{row_cmd}` [|].*MCP server")
+        skill = (bundle / "skills/fallow-review/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("only if the user has already connected it", skill)
-        setup = (bundle / "skills/fallow-setup/SKILL.md").read_text()
-        self.assertIn("fallow agent install --without mcp --dry-run", setup)
-        review = (bundle / "skills/fallow-review/references/production-runtime-data.md").read_text()
+        setup = (bundle / "skills/fallow-setup/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn(f"{cmd} install --without mcp --dry-run", setup)
+        review = (bundle / "skills/fallow-review/references/production-runtime-data.md").read_text(encoding="utf-8")
         self.assertIn("## Before you edit a function", review)
+
+    def test_directory_uses_only_existing_mcp_connections(self):
+        root = Path(__file__).resolve().parents[1]
+        bundle = build_directory_bundle(root, self.root / "directory")
+        source_index = (root / "fallow/skills/fallow/references/cli-reference.md").read_text(encoding="utf-8")
+        setup_prefix = "| `setup agent` |" in source_index
+        self._assert_directory_no_mcp_registration(bundle, setup_prefix=setup_prefix)
+
+    def test_directory_bundle_supports_v3_and_v4_agent_setup_forms(self):
+        self._write("LICENSE", "MIT License\n")
+        (self.root / "fallow/skills/fallow/hooks/run.sh").unlink()
+        for setup_prefix in (False, True):
+            with self.subTest(setup_prefix=setup_prefix):
+                cmd = "fallow setup agent" if setup_prefix else "fallow agent"
+                row_cmd = "setup agent" if setup_prefix else "agent"
+                hook_quote = (
+                    "`fallow setup agent install` adds a `PreToolUse` hook for Claude Code and Codex "
+                    "and a `beforeShellExecution` hook for Grok Build (formerly Cursor)."
+                    if setup_prefix
+                    else "In Claude Code and Codex, a PreToolUse hook from `fallow agent install` runs this check."
+                )
+                self._write(
+                    "fallow/skills/fallow/references/cli-reference.md",
+                    f"| `{row_cmd}` | Wire fallow: AGENTS.md guide, skill, MCP server, commit gate | "
+                    "`install --dry-run`, `install --approve`, `status` |\n",
+                )
+                self._write(
+                    "fallow/skills/fallow/references/cli/agent.md",
+                    f"# `agent`\n\n```bash\n{cmd} install --dry-run\n{cmd} status --format json\n```\n",
+                )
+                self._write(
+                    "fallow/skills/fallow/references/mcp.md",
+                    f"A leading `setup` step (command: `{cmd} install --dry-run`) appears on unconfigured repos.\n"
+                    "- Endpoint: `POST https://api.fallow.cloud/mcp`\n"
+                    "- Auth: Bearer\n"
+                    "- Connect Claude Code: `claude mcp add fallow-cloud https://api.fallow.cloud/mcp`\n",
+                )
+                self._write(
+                    "fallow/skills/fallow/references/patterns.md",
+                    f"Run `{cmd} install` to configure the project.\n"
+                    f"Run `{cmd} install --strict` for strict mode.\n"
+                    f'"command": "<the handler command that {cmd} install writes>"\n'
+                    f"{hook_quote}\n",
+                )
+                self._write(
+                    "fallow/skills/fallow-review/SKILL.md",
+                    "Without a checkout, use the hosted Fallow Cloud MCP server.\n",
+                )
+                self._write(
+                    "fallow/skills/fallow-review/references/production-runtime-data.md",
+                    "The server runs at `https://api.fallow.cloud/mcp`.\n"
+                    "### Connect the hosted server\nRun `claude mcp add`.\n\n"
+                    "## Before you edit a function\nCheck runtime data.\n",
+                )
+                self._write(
+                    "fallow/skills/fallow-setup/SKILL.md",
+                    f"Make a repo ready (skills, MCP server, commit gate).\n"
+                    f"Run `{cmd} install --dry-run --format json --quiet`, then `{cmd} install`.\n"
+                    "This step writes the skills, the MCP server registration, and the gate.\n",
+                )
+                self._write(
+                    "fallow/skills/fallow-setup/references/configure-and-install.md",
+                    f"Run `{cmd} install`. The steps are `guide`, `skill`, `mcp`, and `hooks`.\n"
+                    "| `mcp` | The MCP server registration for each harness |\n"
+                    "Act on `next_actions[]` for stale entries.\n",
+                )
+                bundle = build_directory_bundle(self.root, self.root / f"dir-{'v4' if setup_prefix else 'v3'}")
+                self._assert_directory_no_mcp_registration(bundle, setup_prefix=setup_prefix)
+                patterns_out = (bundle / "skills/fallow/references/patterns.md").read_text(encoding="utf-8")
+                self.assertIn(f"Run `{cmd} install --without mcp` to configure the project.", patterns_out)
 
     def test_directory_limits_text_before_replacing_the_bundle(self):
         self._write("LICENSE", "MIT License\n")
