@@ -1,1 +1,1 @@
-[Read the full audit reference](https://github.com/fallow-rs/fallow/blob/9e83348e9a0df81917a8504992a32acfea8312d9/npm/fallow/skills/fallow/references/cli/audit.md).
+[Read the full audit reference](https://github.com/fallow-rs/fallow/blob/4eba3324413db7df72c898f65cacd743a7d961ac/npm/fallow/skills/fallow/references/cli/audit.md).
