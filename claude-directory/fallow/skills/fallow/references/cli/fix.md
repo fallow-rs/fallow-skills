@@ -1,1 +1,1 @@
-[Read the full fix reference](https://github.com/fallow-rs/fallow/blob/5c6094baebb9175ef18b387d5036d4cab098f082/npm/fallow/skills/fallow/references/cli/fix.md).
+[Read the full fix reference](https://github.com/fallow-rs/fallow/blob/d50643143391213fa4cbd7832b00dda32cb92ea8/npm/fallow/skills/fallow/references/cli/fix.md).
