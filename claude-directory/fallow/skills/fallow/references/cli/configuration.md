@@ -1,1 +1,1 @@
-[Read the full configuration reference](https://github.com/fallow-rs/fallow/blob/252a059cddc08812c5ca2b9215a860f6503a6ff1/npm/fallow/skills/fallow/references/cli/configuration.md).
+[Read the full configuration reference](https://github.com/fallow-rs/fallow/blob/2612b6f6f84bd44d6fa615f14b79d3e284d01388/npm/fallow/skills/fallow/references/cli/configuration.md).
