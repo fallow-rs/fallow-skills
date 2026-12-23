@@ -106,8 +106,15 @@ fallow mutation inspect <mutant_id> --format json --quiet
 
 `tasks` lists each open mutant, which is a `survived` or `no_coverage`
 mutant, with the source line before and after the edit. `inspect` adds the
-covering tests of one mutant. Both run no code. Put each open mutant in one
-class:
+covering tests of one mutant. Both run no code. In Fallow 4.1 and later, a
+task can also have these fields:
+
+- `covering_tests`: the test files that reached the mutant, each with its
+  number of `tests`. The file with the most tests is first.
+- `recheck`: the shell command that runs only this mutant again. A task with a
+  `stale_reason` has no command.
+
+Put each open mutant in one class:
 
 | Class | How you know | Action |
 | --- | --- | --- |
@@ -125,6 +132,10 @@ later run and recheck.
 Done when: each open mutant has a class.
 
 ### 4. Write behavior tests
+
+Look first at the first file of `covering_tests`, because its tests already
+run the code. For a `static_mutant` in the run report, use `test_reach` of the
+task instead.
 
 Write each test through the public interface. Use an input that gives
 different results on the original and on the mutant, and assert the exact
@@ -148,9 +159,17 @@ fallow mutation tasks --format json --quiet
 
 `--recheck` runs only the open mutants of the saved report against the
 current tests. You can commit the new tests or leave them uncommitted. A
-recheck skips the mutants that a test killed before. After a change to a
-source file or to an existing test, do step 2 again. Do step 3 again for
-the mutants that are still open.
+recheck skips the mutants that a test killed before.
+
+To check one mutant, run the `recheck` command of its task from the project
+root, with `--format json --quiet`. Read `recheck.mutants[0].outcome`. The exit
+code is 0 also when the mutant survives. Add `--runner-config`,
+`--runner-project` and `--verdicts` again when the run had them. This command
+does not change the saved report, so `tasks` still lists the mutant. Run the
+full recheck above when each test is ready.
+
+After a change to a source file or to an existing test, do step 2 again. Do
+step 3 again for the mutants that are still open.
 
 Done when: `tasks` lists no test gap. Then do step 2 again, because the
 `summary` of a recheck does not give the score of the full scope. Report

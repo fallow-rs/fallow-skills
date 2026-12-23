@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- The `fallow-mutation` skill uses two task fields of Fallow 4.1: `covering_tests` to find the test file to extend, and `recheck` to run one mutant again.
 - The Codex marketplace manifest now names the same commit gate that Codex discovers by default. Use `/hooks` to review and trust it.
 - The `fallow-review` skill is shorter. The human walkthrough and the details of a `dependency` decision moved to reference files. The skill reads the lens list from the guide, not from a copy in the skill.
 - The `fallow-cloud-setup` skill starts with the plan command. The check for the `--cloud` flag is gone, because the pinned fallow has the flag. A project on a fallow older than 3.38.0 uses the manual setup.
