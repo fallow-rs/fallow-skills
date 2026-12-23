@@ -25,8 +25,8 @@ To add tests, do the loop below. To remove, merge or refactor tests, read
    files or call other systems. Start a run when the user asks for better
    tests, for a check of the tests, for a removal of tests, or for mutation
    testing. In each other task, show the plan of step 1 and ask. Only the
-   CLI starts a run: the MCP tools `mutation_plan`, `mutation_inspect` and
-   `mutation_tasks` run no test.
+   CLI starts a run: the MCP tool `mutation` with kind `plan`, `inspect` or
+   `tasks` runs no test.
 2. Use `--format json --quiet` and parse stdout as JSON. Exit code 0 means
    that the run finished, also with survivors. Exit code 1 means a score
    below `--min-score`. Exit code 2 means an error, with a `message` in the
@@ -142,6 +142,11 @@ different results on the original and on the mutant, and assert the exact
 result. For a boundary, test the value at the boundary and one value at
 each side.
 
+Take each expected value from the specification, the documentation or a hand
+calculation, and write it as a literal. Do not compute it with the code under
+test, and do not copy its output: such a test also passes when the code is
+wrong. When no source gives the expected value, report the mutant and ask.
+
 Do not write a test that only pins an implementation detail to kill a
 mutant. Examples are a spy on an internal helper, an assertion on call
 order and a snapshot of an internal value. When only such a test can kill
@@ -166,7 +171,9 @@ root, with `--format json --quiet`. Read `recheck.mutants[0].outcome`. The exit
 code is 0 also when the mutant survives. Add `--runner-config`,
 `--runner-project` and `--verdicts` again when the run had them. This command
 does not change the saved report, so `tasks` still lists the mutant. Run the
-full recheck above when each test is ready.
+full recheck above when each test is ready. Give `--report`, `--config` and
+`--mutants` to both commands of the full recheck when step 3 used them.
+Without them, the commands read the last run and skip the authored mutants.
 
 After a change to a source file or to an existing test, do step 2 again. Do
 step 3 again for the mutants that are still open.
