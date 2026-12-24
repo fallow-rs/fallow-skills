@@ -1,1 +1,1 @@
-[Read the full mutation reference](https://github.com/fallow-rs/fallow/blob/3378684aca41d3248103fc624ccf29ab9953df48/npm/fallow/skills/fallow/references/cli/mutation.md).
+[Read the full mutation reference](https://github.com/fallow-rs/fallow/blob/b4c9c0d56c0a0435a11252030359cede578a8bfb/npm/fallow/skills/fallow/references/cli/mutation.md).

@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Agent skills for fallow: keep TypeScript and JavaScript codebases clean with dead code, duplication, architecture rules, complexity, PR gates, and Impact summaries",
-    "version": "1.4.328"
+    "version": "1.4.329"
   },
   "plugins": [
     {
@@ -14,7 +14,7 @@
       "displayName": "Fallow Code Analysis",
       "source": "./fallow",
       "description": "Keep TypeScript and JavaScript codebases clean with fallow: dead code, duplication, architecture rules, complexity, PR gates, and Impact summaries",
-      "version": "1.4.328",
+      "version": "1.4.329",
       "author": {
         "name": "Bart Waardenburg",
         "email": "bart@fallow.tools"
@@ -41,7 +41,7 @@
       "name": "fallow-mod",
       "source": "./fallow-mod",
       "description": "Fallow mod for Claude Code: after a Read, Edit or Write of a source file, add the fallow file view to the tool result and the status line",
-      "version": "1.4.328",
+      "version": "1.4.329",
       "author": {
         "name": "Bart Waardenburg",
         "email": "bart@fallow.tools"
