@@ -89,7 +89,7 @@ Parse the JSON to list reported files and exports. This command does not disting
 
 ## CI Pipeline Setup
 
-The steps that run `./node_modules/.bin/fallow` need `fallow` as a dev dependency, installed by an earlier step of the job.
+The steps that run `./node_modules/.bin/fallow` need `fallow` as a dev dependency, installed by an earlier step of the job. With Yarn Plug'n'Play, on Windows, or in a workspace package without its own `node_modules`, use the runner of the package manager, for example `pnpm exec fallow`.
 
 ### GitHub Actions: Basic
 
@@ -309,6 +309,7 @@ Computes the health score and compares against saved snapshots. The MR comment i
 fallow:
   image: node:22-slim
   script:
+    # An earlier step or a cache must provide the dev dependencies.
     - ./node_modules/.bin/fallow dead-code --fail-on-findings --quiet --format json > fallow-results.json
   artifacts:
     paths:
@@ -466,7 +467,7 @@ Creates `.fallowrc.json` with mapped settings:
 # Run fallow
 fallow dead-code --format json --quiet
 
-# Compare with knip output
+# Compare with knip output. Knip is a dev dependency of the project.
 ./node_modules/.bin/knip --reporter json
 ```
 

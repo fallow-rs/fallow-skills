@@ -40,7 +40,7 @@ Replace `<version>` with the installed Fallow version. When the runners cannot r
 
 ## Other CI providers
 
-The steps that run `./node_modules/.bin/fallow` need `fallow` as a dev dependency, installed by an earlier step of the job.
+The steps that run `./node_modules/.bin/fallow` need `fallow` as a dev dependency, installed by an earlier step of the job. With Yarn Plug'n'Play, on Windows, or in a workspace package without its own `node_modules`, use the runner of the package manager, for example `pnpm exec fallow`.
 
 Run the CLI directly after the dependencies are installed:
 

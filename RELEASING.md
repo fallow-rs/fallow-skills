@@ -92,7 +92,8 @@ The skills refer the user to the install section of the directory README.
 That section names one exact release of `fallow` and of `cargo-fallow`.
 `source-lock.json` sets the `fallow` release. `CARGO_FALLOW_VERSION` in `scripts/plugin_release.py` sets the `cargo-fallow` release.
 The `directory-bundle` command, with or without `--check`, fails when a skill still has such a step.
-To fix the failure, add a rewrite to `_without_install_steps`. CI runs the same check.
+The command also fails when a rewrite matches no text, because the source skill has a new wording.
+To fix a failure, update `DIRECTORY_INSTALL_REWRITES`. CI runs the same check.
 
 The directory accepts up to 500 KiB of text from an unverified organization.
 The generator replaces CLI pages larger than 4 KiB with links to the source commit in `source-lock.json`.

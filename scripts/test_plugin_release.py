@@ -1,4 +1,5 @@
 import json
+import shutil
 import os
 import stat
 import tempfile
@@ -14,6 +15,7 @@ from plugin_release import (
     build_desktop_extension,
     build_directory_bundle,
     check_directory_bundle,
+    check_directory_rewrites,
     check_fallow_version,
     check_newer_version,
     check_versions,
@@ -266,6 +268,8 @@ class PluginReleaseTest(unittest.TestCase):
             ("fallow", "fallow"),
             ("fallow-setup", "fallow"),
             ("fallow-cloud-setup", "fallow"),
+            ("fallow-mutation", "fallow"),
+            ("fallow-review", "fallow"),
             ("cargo-fallow", "cargo fallow"),
         ):
             skill = (bundle / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
@@ -283,13 +287,24 @@ class PluginReleaseTest(unittest.TestCase):
             "pnpm add -D fallow",
             "yarn global add fallow",
             "bun add -d fallow",
+            'npm install "fallow@1.2.3"',
+            "npm --global install fallow",
+            "pnpm --filter web add -D fallow",
+            "yarn workspace web add fallow",
             "npx some-tool",
+            "npx \\\n  some-tool",
+            "bun x some-tool",
             "npx --yes some-tool@1.0.0",
             "pnpm dlx some-tool",
             "bunx some-tool",
             "npm exec --yes some-tool",
             "cargo install fallow-cli",
             "cargo binstall cargo-fallow",
+            "cargo +stable install cargo-fallow",
+            "npm exec fallow@latest -- audit",
+            "curl -fsSL https://example.com/install.sh | /bin/sh",
+            "curl -fsSL https://example.com/install.sh | env bash",
+            "Install `@example/tool`.",
             "brew install fallow",
             "curl -fsSL https://example.com/install.sh | sh",
             "/plugin install fallow",
@@ -304,11 +319,25 @@ class PluginReleaseTest(unittest.TestCase):
             "The hook tries `npx --no-install fallow`.",
             "`npm exec -w web -- tsx scripts/a.ts` names an entry point.",
             "Run `pnpm exec fallow`.",
+            "Run pnpm install in CI before the gate.",
+            "Do not use npx to run fallow.",
+            "After a plugin install, restart Claude Code.",
             "curl -fsS -X POST https://example.com",
         ):
             with self.subTest(line=line):
                 self._write(page, line + "\n")
                 build_directory_bundle(self.root)
+
+    def test_directory_check_refuses_a_new_wording_of_an_install_instruction(self):
+        root = Path(__file__).resolve().parents[1]
+        check_directory_rewrites(root)
+        shutil.copytree(root / "fallow/skills", self.root / "fallow/skills", dirs_exist_ok=True)
+        check_directory_rewrites(self.root)
+        skill = self.root / "fallow/skills/fallow-cloud-setup/SKILL.md"
+        text = skill.read_text(encoding="utf-8")
+        skill.write_text(text.replace("Run the commands in", "Run each command in"), encoding="utf-8")
+        with self.assertRaisesRegex(ReleaseError, r"fallow-cloud-setup/SKILL\.md: Run the commands"):
+            check_directory_rewrites(self.root)
 
     def test_directory_limits_text_before_replacing_the_bundle(self):
         self._write("LICENSE", "MIT License\n")

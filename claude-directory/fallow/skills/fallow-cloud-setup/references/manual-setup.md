@@ -54,7 +54,7 @@ These snippets send function coverage only. For errors, CPU time, browser frame 
 
 ## 3 to 5. CI steps
 
-The steps that run `./node_modules/.bin/fallow` need `fallow` as a dev dependency, installed by an earlier step of the job.
+The steps that run `./node_modules/.bin/fallow` need `fallow` as a dev dependency, installed by an earlier step of the job. With Yarn Plug'n'Play, on Windows, or in a workspace package without its own `node_modules`, use the runner of the package manager, for example `pnpm exec fallow`.
 
 Add these steps to the GitHub Actions job that builds and deploys. Show them to the user first. The secret `FALLOW_API_KEY` holds a full key (`fallow_live_k1_`).
 

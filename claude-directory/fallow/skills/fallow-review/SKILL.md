@@ -37,6 +37,10 @@ The four jobs it does, in order:
 - Gating CI on a pass/fail verdict: use `fallow audit` (it exits non-zero on a fail verdict).
 - Whole-project health, cleanup, or dead-code reports: use the `fallow` skill.
 
+## Prerequisites
+
+When `fallow` is missing, do not install it and do not download it. Stop, and refer the user to the section [Install the command-line tools](https://github.com/fallow-rs/fallow-skills/blob/main/claude-directory/fallow/README.md#install-the-command-line-tools) in the README of this plugin. Continue after the user installs it.
+
 ## Check the report version
 
 For a review that uses v4 reports or changes a v3 workflow, read [Review checks across v3 and v4](references/v4-names.md). Match the command to the installed CLI and the report fields to the writer.
