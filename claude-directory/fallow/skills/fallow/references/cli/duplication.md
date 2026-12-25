@@ -1,1 +1,1 @@
-[Read the full duplication reference](https://github.com/fallow-rs/fallow/blob/c7f7c8fe834cfe8b0b423775c55487c3fbca539a/npm/fallow/skills/fallow/references/cli/duplication.md).
+[Read the full duplication reference](https://github.com/fallow-rs/fallow/blob/457154a71ccb91944c6262584a21afe520644cf4/npm/fallow/skills/fallow/references/cli/duplication.md).
