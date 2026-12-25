@@ -35,13 +35,9 @@ Fallow analyzes code and styles for changed-code risk, cleanup opportunities, ci
 - Projects that are not JavaScript or TypeScript
 
 ## Prerequisites
-Fallow must be installed. If not available, install it:
+Fallow must be installed. Check it with `fallow --version`, or with the runner of the package manager when Fallow is a dev dependency, for example `pnpm exec fallow --version`.
 
-```bash
-npm install -g fallow      # prebuilt binaries (fastest, recommended)
-npx fallow@4.0.1 dead-code       # run without installing
-cargo install fallow-cli   # build from source
-```
+When `fallow` is missing, do not install it and do not download it. Stop, and refer the user to the section [Install the command-line tools](https://github.com/fallow-rs/fallow-skills/blob/main/claude-directory/fallow/README.md#install-the-command-line-tools) in the README of this plugin. Continue after the user installs it.
 
 If `$ARGUMENTS` is provided, use it as the `--root` path or pass it as the target for the appropriate fallow command.
 
@@ -60,7 +56,7 @@ If `$ARGUMENTS` is provided, use it as the `--root` path or pass it as the targe
 12. **Use `fallow project impact statusline` only for a user-facing status surface**. It intentionally emits one plain-text, path-free line and ignores `--format`. It starts no analysis, never enables Impact, and compares only whole-project scans. Do not parse this line as JSON.
 13. **Treat similar-code output as discovery only**. Never describe its score as a probability, finding, proof of equivalent behavior, or safe-refactor decision. Agents must not authorize setup. Inspect a candidate before judging it: save discovery as `similar-code.json`, inspect with `--candidates similar-code.json`, and pass the unchanged file to `fallow similar-code review`. In MCP, use `similar_code` with `kind: "find"` and `files: ["src/lib.ts"]` to limit the search. For `kind: "inspect"`, pass a typed `snapshot`. The tool fails closed on stale source. Keep `candidate_worthy`, `behaviorally_equivalent`, and `refactor_safe` separate, use `needs-human-review`, and abstain when evidence is incomplete. Only `completion.status: "complete"` makes an empty result conclusive. Follow [the complete workflow to compare semantically similar functions](references/similar-code.md).
 14. **Check production runtime data before an edit or a delete, when Fallow Cloud is connected**. Use a scoped read when you do not need the full report from `coverage` with `kind = cloud-context`. Before a delete, require `period_tracking_state: "never_called"`, not only `tracking_state`, and read `evidence_window.observed_hours`: few observed hours or a low-traffic surface mean "not visited", not "dead". The scoped reads, their fields and the deploy comparison: [references/mcp.md](references/mcp.md#scoped-cloud-reads).
-15. **Run `fallow doctor --format json --quiet` as a preflight**. Run it before the first analysis of a project, and again when a result looks wrong (an empty result, many unresolved imports, or missing workspaces). The doctor run reads the project setup and changes nothing. A required check with `status: "fail"` makes it exit 2. Fix each `fail` check before you trust the analysis. A `warn` message names the part of the analysis that degrades; a stale cache only makes the next run slower. Run each `remediation.command` from the project root (`cwd` is `.`). You may run it without asking when its `mutating` field is `false`; such a command can still write the Fallow cache. Ask the user before you run a remediation with `mutating: true`, such as a dependency install.
+15. **Run `fallow doctor --format json --quiet` as a preflight**. Run it before the first analysis of a project, and again when a result looks wrong (an empty result, many unresolved imports, or missing workspaces). The doctor run reads the project setup and changes nothing. A required check with `status: "fail"` makes it exit 2. Fix each `fail` check before you trust the analysis. A `warn` message names the part of the analysis that degrades; a stale cache only makes the next run slower. Run each `remediation.command` from the project root (`cwd` is `.`). You may run it without asking when its `mutating` field is `false`; such a command can still write the Fallow cache. Ask the user before you run a remediation with `mutating: true`. When the remediation installs dependencies, ask the user to run it.
 16. **Treat a rejected argument from this skill as a version difference**. A command from this skill can exit 2 with `unexpected argument` or `invalid value` in the message. An unknown subcommand gives `PATH '<name>' does not exist`. Both mean that the installed fallow is older than this skill. Run `fallow --version`, tell the user to update fallow, and continue without that argument when the task permits. Do not try other spellings.
 17. **Preview `fallow feedback` before you submit it**. `fallow feedback <message> --type <kind> --format json --quiet` sends nothing. Use one of these kinds: `bug`, `false-positive`, `false-negative`, `friction`, `feature` (also for a feature request), or `docs`. The first line of the message is the issue title, so make it a short plain sentence. The command returns `feedback.status: "preview"` with `title`, `body`, `digest`, and `new_issue_url`. Show the preview to the user. A submit opens a public issue on `fallow-rs/fallow`, so submit only after the user approves. To submit, run the same command with `--yes --confirm <digest>`. When `gh` cannot create the issue, the command exits 3 with `feedback.status: "manual"`; give the user the `new_issue_url` link. In MCP, call `feedback` without `submit` for the preview. After approval, call it with `submit: true` and `confirm: <digest>`. Never put source code, secrets, or private names in the report.
 18. **Check coupling and boundaries before you edit shared modules**. Before you edit a shared module, check architecture rules with `fallow guard <files>`. Trace callers with `fallow trace <file>:<symbol>` or import paths with `fallow trace --path <from> <to>`. Check exact TypeScript consumers with `fallow dead-code --type-aware --symbol-impact <file>:<export>`. Keep `fallow audit` as the end-of-change check. Do not run it mid-task to polish functions.
@@ -398,9 +394,8 @@ fallow dead-code --type-aware --symbol-impact src/api.ts:Client --format json --
 fallow health --type-aware --type-coupling --format json --quiet
 ```
 
-The `fallow-type-aware` companion is an install on demand
-(`npm install --save-dev fallow-type-aware@<fallow version>`), and it must
-match the installed Fallow version. Semantic
+The `fallow-type-aware` companion is an optional npm package, and it must
+match the installed Fallow version. When it is missing, ask the user to install it. Semantic
 results expose completeness, per-candidate decisions, and omissions.
 `confirmed-used` and `contract-preserved` remove syntactic false positives.
 `confirmed-no-static-references` retains the finding and only enables a guarded

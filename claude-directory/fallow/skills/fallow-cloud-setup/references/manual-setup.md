@@ -4,7 +4,7 @@ Use these steps when `fallow coverage setup --help` does not list `--cloud`. The
 
 ## 1. Install the beacon
 
-Install `@fallow-cli/beacon` with the package manager of the project.
+Ask the user to add `@fallow-cli/beacon` with the package manager of the project. Do not run the install.
 
 ## 2. Start the beacon with the deployed commit SHA
 
@@ -54,6 +54,8 @@ These snippets send function coverage only. For errors, CPU time, browser frame 
 
 ## 3 to 5. CI steps
 
+The steps that run `./node_modules/.bin/fallow` need `fallow` as a dev dependency, installed by an earlier step of the job. With Yarn Plug'n'Play, on Windows, or in a workspace package without its own `node_modules`, use the runner of the package manager, for example `pnpm exec fallow`.
+
 Add these steps to the GitHub Actions job that builds and deploys. Show them to the user first. The secret `FALLOW_API_KEY` holds a full key (`fallow_live_k1_`).
 
 ```yaml
@@ -65,8 +67,8 @@ Add these steps to the GitHub Actions job that builds and deploys. Show them to 
   env:
     FALLOW_API_KEY: ${{ secrets.FALLOW_API_KEY }}
   run: |
-    npx --yes fallow@4.0.1 coverage upload-inventory --project-id=OWNER/REPO --git-sha="$GITHUB_SHA"
-    npx --yes fallow@4.0.1 coverage upload-source-maps --dir=dist --repo=OWNER/REPO --git-sha="$GITHUB_SHA"
+    ./node_modules/.bin/fallow coverage upload-inventory --project-id=OWNER/REPO --git-sha="$GITHUB_SHA"
+    ./node_modules/.bin/fallow coverage upload-source-maps --dir=dist --repo=OWNER/REPO --git-sha="$GITHUB_SHA"
 # After the deploy step:
 - name: Register the deployment with Fallow Cloud
   env:

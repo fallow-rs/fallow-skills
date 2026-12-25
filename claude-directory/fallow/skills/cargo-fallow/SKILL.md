@@ -36,8 +36,9 @@ need and where the code is hard to change. It uses the syntax of the code and
 
 ```bash
 cargo fallow --version
-cargo install cargo-fallow   # only when the user agrees: it uses the network
 ```
+
+When `cargo fallow` is missing, do not install it and do not download it. Stop, and refer the user to the section [Install the command-line tools](https://github.com/fallow-rs/fallow-skills/blob/main/claude-directory/fallow/README.md#install-the-command-line-tools) in the README of this plugin. Continue after the user installs it.
 
 ## Agent rules
 

@@ -1,6 +1,6 @@
 # Node bindings
 
-Install `@fallow-cli/fallow-node`. Import `analyze`, `audit`, `guard`,
+The bindings need the npm package `@fallow-cli/fallow-node`. When it is missing, ask the user to install it. Import `analyze`, `audit`, `guard`,
 `impactClosure`, `inspect`, `project`, `security` and `similarCode` as named
 ES exports or use `require`. Each function returns a promise.
 

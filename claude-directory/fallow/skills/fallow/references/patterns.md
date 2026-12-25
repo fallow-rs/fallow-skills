@@ -89,18 +89,20 @@ Parse the JSON to list reported files and exports. This command does not disting
 
 ## CI Pipeline Setup
 
+The steps that run `./node_modules/.bin/fallow` need `fallow` as a dev dependency, installed by an earlier step of the job. With Yarn Plug'n'Play, on Windows, or in a workspace package without its own `node_modules`, use the runner of the package manager, for example `pnpm exec fallow`.
+
 ### GitHub Actions: Basic
 
 ```yaml
 - name: Dead code check
-  run: npx fallow@4.0.1 dead-code --fail-on-findings --quiet
+  run: ./node_modules/.bin/fallow dead-code --fail-on-findings --quiet
 ```
 
 ### GitHub Actions: With SARIF Upload
 
 ```yaml
 - name: Fallow analysis
-  run: npx fallow@4.0.1 dead-code --ci > fallow.sarif
+  run: ./node_modules/.bin/fallow dead-code --ci > fallow.sarif
   continue-on-error: true  # --ci sets --fail-on-findings; continue to upload SARIF even if findings found
 
 - name: Upload SARIF
@@ -191,14 +193,14 @@ Annotations appear as inline warnings on the PR diff. They work with all command
 
 ```yaml
 - name: Check for new dead code
-  run: npx fallow@4.0.1 dead-code --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }} --fail-on-findings
+  run: ./node_modules/.bin/fallow dead-code --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }} --fail-on-findings
 ```
 
 ### GitHub Actions: Duplication Gate
 
 ```yaml
 - name: Duplication check
-  run: npx fallow@4.0.1 duplication --format json --quiet --threshold 5 --mode exact
+  run: ./node_modules/.bin/fallow duplication --format json --quiet --threshold 5 --mode exact
 ```
 
 Fails if overall duplication exceeds 5%.
@@ -207,7 +209,7 @@ Fails if overall duplication exceeds 5%.
 
 ```yaml
 - name: Check duplication in changed files
-  run: npx fallow@4.0.1 duplication --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }}
+  run: ./node_modules/.bin/fallow duplication --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }}
 ```
 
 Only reports duplication in files modified by the PR.
@@ -307,7 +309,8 @@ Computes the health score and compares against saved snapshots. The MR comment i
 fallow:
   image: node:22-slim
   script:
-    - npx fallow@4.0.1 dead-code --fail-on-findings --quiet --format json > fallow-results.json
+    # An earlier step or a cache must provide the dev dependencies.
+    - ./node_modules/.bin/fallow dead-code --fail-on-findings --quiet --format json > fallow-results.json
   artifacts:
     paths:
       - fallow-results.json
@@ -464,8 +467,8 @@ Creates `.fallowrc.json` with mapped settings:
 # Run fallow
 fallow dead-code --format json --quiet
 
-# Compare with knip output
-npx knip --reporter json
+# Compare with knip output. Knip is a dev dependency of the project.
+./node_modules/.bin/knip --reporter json
 ```
 
 ### Step 4: Remove knip config

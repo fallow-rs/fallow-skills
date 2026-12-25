@@ -19,6 +19,10 @@ To add tests, do the loop below. To remove, merge or refactor tests, read
 - A pass or fail verdict for a PR: use the `fallow` skill (`fallow audit`).
   `fallow audit` and `fallow review` never start a run.
 
+## Prerequisites
+
+When `fallow` is missing, do not install it and do not download it. Stop, and refer the user to the section [Install the command-line tools](https://github.com/fallow-rs/fallow-skills/blob/main/claude-directory/fallow/README.md#install-the-command-line-tools) in the README of this plugin. Continue after the user installs it.
+
 ## Agent rules
 
 1. A run executes the project tests many times, and the tests can write
