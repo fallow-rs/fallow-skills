@@ -653,20 +653,22 @@ _MISSING_FALLOW = DIRECTORY_MISSING_TOOL.format(tool="fallow")
 DIRECTORY_INSTALL_REWRITES: dict[str, tuple[tuple[str, str], ...]] = {
     "skills/fallow/SKILL.md": (
         (
-            r"(?m)^Fallow must be installed\. If not available, install it:\n\n```bash\n(?:.+\n)+?```\n",
+            r"(?m)^Install Fallow if it is not on PATH: `npm install -g fallow`[^\n]+\. ",
             "Fallow must be installed. Check it with `fallow --version`, or with the runner of the package manager "
-            "when Fallow is a dev dependency, for example `pnpm exec fallow --version`.\n\n" + _MISSING_FALLOW + "\n",
+            "when Fallow is a dev dependency, for example `pnpm exec fallow --version`. " + _MISSING_FALLOW + " ",
         ),
         (
-            r"is an install on demand\s+\(`npm install --save-dev fallow-type-aware@<fallow version>`\), and it must\s+"
-            r"match the installed Fallow version\.",
-            "is an optional npm package, and it must\n"
-            "match the installed Fallow version. When it is missing, ask the user to install it.",
-        ),
-        (
-            r"Ask the user before you run a remediation with `mutating: true`, such as a dependency install\.",
-            "Ask the user before you run a remediation with `mutating: true`. "
+            r"and ask the user before `mutating: true`\.",
+            "and ask the user before running a `mutating: true` remediation. "
             "When the remediation installs dependencies, ask the user to run it.",
+        ),
+    ),
+    "skills/fallow/references/workflows.md": (
+        (
+            r"installs on demand\s+\(`npm install --save-dev fallow-type-aware@<fallow version>`\)\s+and must\s+"
+            r"match the installed Fallow version\.",
+            "is an optional npm package and must match the installed Fallow version. "
+            "When it is missing, ask the user to install it.",
         ),
     ),
     "skills/fallow/references/node-bindings.md": (
@@ -853,7 +855,7 @@ def _directory_markdown(relative: Path, content: bytes) -> bytes:
         )
     elif name == "skills/fallow/SKILL.md":
         text = re.sub(
-            r"(?m)^Fallow Cloud also runs a hosted MCP server at .*",
+            r"Fallow Cloud also (?:runs a hosted MCP server|exposes hosted tools) at `POST https://api\.fallow\.cloud/mcp`\.",
             "Use the hosted Fallow Cloud tools only if the user has already connected them.",
             text,
         )
