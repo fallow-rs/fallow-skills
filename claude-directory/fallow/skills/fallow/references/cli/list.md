@@ -1,1 +1,1 @@
-[Read the full list reference](https://github.com/fallow-rs/fallow/blob/8aefd8017593dbaa786cf8848b7b3abc37287f78/npm/fallow/skills/fallow/references/cli/list.md).
+[Read the full list reference](https://github.com/fallow-rs/fallow/blob/0b20e26c280a1c45018af3e6342bdf6dcbed11eb/npm/fallow/skills/fallow/references/cli/list.md).
