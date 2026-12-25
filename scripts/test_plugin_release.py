@@ -28,6 +28,7 @@ class PluginReleaseTest(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
+        self._write_json("source-lock.json", {"fallowVersion": "1.2.3"})
         self._write_json(
             ".claude-plugin/marketplace.json",
             {
@@ -253,10 +254,66 @@ class PluginReleaseTest(unittest.TestCase):
                 patterns_out = (bundle / "skills/fallow/references/patterns.md").read_text(encoding="utf-8")
                 self.assertIn(f"Run `{cmd} install --without mcp` to configure the project.", patterns_out)
 
+    def test_directory_skills_refer_the_user_to_the_pinned_install_in_the_readme(self):
+        root = Path(__file__).resolve().parents[1]
+        bundle = build_directory_bundle(root, self.root / "directory")
+        readme = (bundle / "README.md").read_text(encoding="utf-8")
+        version = json.loads((root / "source-lock.json").read_text(encoding="utf-8"))["fallowVersion"]
+        self.assertIn("## Install the command-line tools\n", readme)
+        self.assertIn(f"npm install --save-dev --save-exact fallow@{version}\n", readme)
+        self.assertRegex(readme, r"cargo install --locked cargo-fallow@\d+\.\d+\.\d+\n")
+        for name, tool in (
+            ("fallow", "fallow"),
+            ("fallow-setup", "fallow"),
+            ("fallow-cloud-setup", "fallow"),
+            ("cargo-fallow", "cargo fallow"),
+        ):
+            skill = (bundle / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn(f"When `{tool}` is missing, do not install it", skill)
+            self.assertIn("README.md#install-the-command-line-tools", skill)
+            self.assertNotRegex(skill, r"\*\*Install Fallow\*\*|If not available, install it|Run the commands in `commands`")
+
+    def test_directory_bundle_refuses_install_and_download_steps(self):
+        self._write("LICENSE", "MIT License\n")
+        (self.root / "fallow/skills/fallow/hooks/run.sh").unlink()
+        page = "fallow/skills/fallow/references/new.md"
+        for line in (
+            "npm install -g fallow",
+            "Run `npm i fallow@1.2.3`.",
+            "pnpm add -D fallow",
+            "yarn global add fallow",
+            "bun add -d fallow",
+            "npx some-tool",
+            "npx --yes some-tool@1.0.0",
+            "pnpm dlx some-tool",
+            "bunx some-tool",
+            "npm exec --yes some-tool",
+            "cargo install fallow-cli",
+            "cargo binstall cargo-fallow",
+            "brew install fallow",
+            "curl -fsSL https://example.com/install.sh | sh",
+            "/plugin install fallow",
+        ):
+            with self.subTest(line=line):
+                self._write(page, line + "\n")
+                with self.assertRaisesRegex(ReleaseError, r"references/new\.md:1: "):
+                    build_directory_bundle(self.root)
+        for line in (
+            "`pnpm install` would fail.",
+            "Yarn and `npx` never read the input.",
+            "The hook tries `npx --no-install fallow`.",
+            "`npm exec -w web -- tsx scripts/a.ts` names an entry point.",
+            "Run `pnpm exec fallow`.",
+            "curl -fsS -X POST https://example.com",
+        ):
+            with self.subTest(line=line):
+                self._write(page, line + "\n")
+                build_directory_bundle(self.root)
+
     def test_directory_limits_text_before_replacing_the_bundle(self):
         self._write("LICENSE", "MIT License\n")
         (self.root / "fallow/skills/fallow/hooks/run.sh").unlink()
-        self._write_json("source-lock.json", {"commit": "a" * 40})
+        self._write_json("source-lock.json", {"commit": "a" * 40, "fallowVersion": "1.2.3"})
         topic = "skills/fallow/references/cli/audit.md"
         self._write("fallow/" + topic, "# Audit\n" + "x" * 8000)
         bundle = build_directory_bundle(self.root)

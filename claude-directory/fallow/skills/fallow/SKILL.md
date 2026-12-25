@@ -35,13 +35,9 @@ Fallow analyzes code and styles for changed-code risk, cleanup opportunities, ci
 - Projects that are not JavaScript or TypeScript
 
 ## Prerequisites
-Fallow must be installed. If not available, install it:
+Fallow must be installed. Check it with `fallow --version`, or with the runner of the package manager when Fallow is a dev dependency, for example `pnpm exec fallow --version`.
 
-```bash
-npm install -g fallow      # prebuilt binaries (fastest, recommended)
-npx fallow@4.0.1 dead-code       # run without installing
-cargo install fallow-cli   # build from source
-```
+When `fallow` is missing, do not install it and do not download it. Stop, and refer the user to the section [Install the command-line tools](https://github.com/fallow-rs/fallow-skills/blob/main/claude-directory/fallow/README.md#install-the-command-line-tools) in the README of this plugin. Continue after the user installs it.
 
 If `$ARGUMENTS` is provided, use it as the `--root` path or pass it as the target for the appropriate fallow command.
 
@@ -398,9 +394,8 @@ fallow dead-code --type-aware --symbol-impact src/api.ts:Client --format json --
 fallow health --type-aware --type-coupling --format json --quiet
 ```
 
-The `fallow-type-aware` companion is an install on demand
-(`npm install --save-dev fallow-type-aware@<fallow version>`), and it must
-match the installed Fallow version. Semantic
+The `fallow-type-aware` companion is an optional npm package, and it must
+match the installed Fallow version. When it is missing, ask the user to install it. Semantic
 results expose completeness, per-candidate decisions, and omissions.
 `confirmed-used` and `contract-preserved` remove syntactic false positives.
 `confirmed-no-static-references` retains the finding and only enables a guarded

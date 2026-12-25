@@ -40,10 +40,12 @@ Replace `<version>` with the installed Fallow version. When the runners cannot r
 
 ## Other CI providers
 
+The steps that run `./node_modules/.bin/fallow` need `fallow` as a dev dependency, installed by an earlier step of the job.
+
 Run the CLI directly after the dependencies are installed:
 
 ```bash
-npx fallow@4.0.1 audit --base origin/main --format json --quiet
+./node_modules/.bin/fallow audit --base origin/main --format json --quiet
 ```
 
 Use the runner of the detected package manager, for example `pnpm exec fallow`.

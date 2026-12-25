@@ -619,6 +619,30 @@ PATTERNS_EXEMPT_AGENT_INSTALL = re.compile(
     r"|`fallow setup agent install` adds a `PreToolUse` hook for Claude Code and Codex"
     r")"
 )
+# The release that the install section of the directory README names.
+CARGO_FALLOW_VERSION = "0.7.3"
+DIRECTORY_INSTALL_LINK = (
+    "[Install the command-line tools]"
+    "(https://github.com/fallow-rs/fallow-skills/blob/main/claude-directory/fallow/README.md"
+    "#install-the-command-line-tools)"
+)
+DIRECTORY_MISSING_TOOL = (
+    "When `{tool}` is missing, do not install it and do not download it. Stop, and refer the user to the section "
+    + DIRECTORY_INSTALL_LINK
+    + " in the README of this plugin. Continue after the user installs it."
+)
+PACKAGE_RUNNER = r"(?:npx(?: --yes| -y)?|(?:pnpm|yarn) dlx|pnpx|bunx)"
+# The Claude directory refuses a skill that installs or downloads a program.
+DIRECTORY_INSTALL_STEP = re.compile(
+    r"\b(?:npx|pnpx|bunx|uvx)[ \t]+(?!--no-install\b)[-@\w<]"
+    r"|\b(?:pnpm|yarn)[ \t]+dlx\b"
+    r"|\bnpm[ \t]+(?:exec|x)[ \t][^`\n]*(?:--yes\b|-y\b|\w@[\d<])"
+    r"|\b(?:npm|pnpm|yarn|bun)[ \t]+(?:global[ \t]+)?(?:install|i|add)[ \t]+[-@\w<]"
+    r"|\bcargo[ \t]+b?install[ \t]+[-@\w<]"
+    r"|\b(?:brew|pip3?|pipx|uv tool|go)[ \t]+install[ \t]+[-@\w<]"
+    r"|\b(?:curl|wget)\b[^\n]*\|[ \t]*(?:sudo[ \t]+)?(?:ba|z)?sh\b"
+    r"|\bplugin[ \t]+install\b|\bskills[ \t]+add\b"
+)
 DIRECTORY_README = """# Fallow Code Analysis
 
 Fallow helps Claude keep TypeScript and JavaScript codebases clean without
@@ -643,11 +667,32 @@ its own.
 
 ## What runs, and what leaves your machine
 
-Claude runs the fallow command-line tool in your project. When fallow is not
-installed, the skills run an exact fallow release with npx, which downloads
-that release from your npm registry. The analysis runs on your machine, and
-product telemetry is off unless you turn it on. Fallow Cloud commands send data
-only after you ask for them and set up a Fallow Cloud account.
+Claude runs the fallow command-line tool that you installed. The skills download
+and install nothing. When a tool is missing, Claude refers you to the install
+section below. The analysis runs on your machine, and product telemetry is off
+unless you turn it on. Fallow Cloud commands send data only after you ask for
+them and set up a Fallow Cloud account.
+
+## Install the command-line tools
+
+Run these commands yourself, in your own terminal. Each command installs one
+exact release from a public registry. You need only the tool for your language.
+
+For TypeScript and JavaScript, install [fallow](https://www.npmjs.com/package/fallow)
+as a dev dependency of the project:
+
+```bash
+npm install --save-dev --save-exact fallow@{fallow_version}
+```
+
+To have `fallow` on your `PATH` for all projects, use `npm install --global`
+with the same version. With pnpm, Yarn or Bun, add the same version of the same package.
+
+For Rust, install [cargo-fallow](https://crates.io/crates/cargo-fallow):
+
+```bash
+cargo install --locked cargo-fallow@{cargo_fallow_version}
+```
 
 ## The full plugin
 
@@ -728,6 +773,110 @@ def _directory_markdown(relative: Path, content: bytes) -> bytes:
     return text.encode("utf-8")
 
 
+def _without_install_steps(relative: Path, content: bytes) -> bytes:
+    """Refer the user to the README for each tool that the original skill installs or downloads."""
+    text = content.decode("utf-8")
+    name = relative.as_posix()
+    if name == "skills/fallow/SKILL.md":
+        text = re.sub(
+            r"(?m)^Fallow must be installed\. If not available, install it:\n\n```bash\n(?:.+\n)+?```\n",
+            lambda _: "Fallow must be installed. Check it with `fallow --version`, or with the runner of the "
+            "package manager when Fallow is a dev dependency, for example `pnpm exec fallow --version`.\n\n"
+            + DIRECTORY_MISSING_TOOL.format(tool="fallow")
+            + "\n",
+            text,
+        )
+        text = re.sub(
+            r"is an install on demand\n\(`npm install --save-dev fallow-type-aware@<fallow version>`\), and it must\n"
+            r"match the installed Fallow version\.",
+            "is an optional npm package, and it must\n"
+            "match the installed Fallow version. When it is missing, ask the user to install it.",
+            text,
+        )
+    elif name == "skills/cargo-fallow/SKILL.md":
+        text = re.sub(
+            r"(?m)^cargo install cargo-fallow\b.*\n```\n",
+            lambda _: "```\n\n" + DIRECTORY_MISSING_TOOL.format(tool="cargo fallow") + "\n",
+            text,
+        )
+    elif name == "skills/fallow-setup/SKILL.md":
+        text = re.sub(
+            r"(?m)^(\d+\. )Before step 3, Fallow is not installed\..*$",
+            lambda match: match.group(1)
+            + "Fallow must be installed before step 2. "
+            + DIRECTORY_MISSING_TOOL.format(tool="fallow")
+            + " Use the runner of the package manager, for example `pnpm exec fallow`.",
+            text,
+        )
+        text = re.sub(
+            r"(?m)^(\d+\. )\*\*Install Fallow\*\* as a dev dependency.*$",
+            r"\1**Check the dev dependency.** When `package.json` does not list `fallow`, ask the user to add it. "
+            r"The README section from rule 7 has the command. Do not run it.",
+            text,
+        )
+        text = text.replace(
+            "show the plan, then run `", "show the plan, and ask the user for approval. Only after a yes, run `"
+        )
+    elif name == "skills/fallow-setup/references/configure-and-install.md":
+        text = re.sub(
+            r"(?m)^Install Fallow as a dev dependency with the detected package manager:\n\n(?:\|.*\n)+",
+            lambda _: "Ask the user to add Fallow as a dev dependency. Do not run the install. The command is in the section "
+            + DIRECTORY_INSTALL_LINK
+            + " in the README of this plugin.\n",
+            text,
+        )
+        text = re.sub(
+            r"(?m)(^1\. Run `fallow (?:setup )?agent install .*Show the plan to the user\.)$",
+            r"\1 Ask for approval and wait for a yes.",
+            text,
+        )
+    elif name == "skills/fallow-cloud-setup/SKILL.md":
+        text = re.sub(
+            r"(?m)^(\d+\. \*\*Get the plan\.\*\* )",
+            lambda match: match.group(1) + DIRECTORY_MISSING_TOOL.format(tool="fallow") + " ",
+            text,
+        )
+        text = text.replace("`commands` installs the beacon.", "`commands` holds the install command of the beacon.")
+        text = text.replace(
+            "Run the commands in `commands` with the package manager of the project.",
+            "Show the user the commands in `commands`, and ask the user to run them. Do not run them.",
+        )
+    elif name == "skills/fallow-cloud-setup/references/manual-setup.md":
+        text = text.replace(
+            "Install `@fallow-cli/beacon` with the package manager of the project.",
+            "Ask the user to add `@fallow-cli/beacon` with the package manager of the project. Do not run the install.",
+        )
+    # A workflow step runs the dev dependency of the project. An agent command runs the installed tool.
+    text = re.sub(rf"(?m)^(\s*(?:- )?(?:run: )?){PACKAGE_RUNNER} (fallow|knip)(?:@[\w.-]+)?(?= )",
+                  r"\1./node_modules/.bin/\2", text)
+    text = re.sub(rf"\b{PACKAGE_RUNNER} fallow(?:@[\w.-]+)?(?= )", "fallow", text)
+    if "./node_modules/.bin/fallow" in text:
+        text = re.sub(
+            r"(?m)^(## (?:CI Pipeline Setup|Other CI providers|3 to 5\. CI steps)\n)",
+            r"\1\nThe steps that run `./node_modules/.bin/fallow` need `fallow` as a dev dependency, "
+            r"installed by an earlier step of the job.\n",
+            text,
+        )
+    return text.encode("utf-8")
+
+
+def _check_no_install_steps(files: dict[str, bytes]) -> None:
+    """Refuse a bundled skill that installs or downloads a program. Only the README names an install."""
+    found = [
+        f"{name}:{number}: {match.group(0).strip()}"
+        for name, content in sorted(files.items())
+        if name.startswith("skills/") and not name.endswith(".png")
+        for number, line in enumerate(content.decode("utf-8").splitlines(), start=1)
+        for match in [DIRECTORY_INSTALL_STEP.search(line)]
+        if match
+    ]
+    if found:
+        raise ReleaseError(
+            "The Claude directory refuses install and download steps in a skill. "
+            "Rewrite these lines in _without_install_steps: " + "; ".join(found)
+        )
+
+
 def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
     """The files of the skills-only bundle that the Claude plugin directory lists."""
     plugin_root = repo_root / PLUGIN_ROOT
@@ -738,7 +887,9 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
     files = {
         ".claude-plugin/plugin.json": json.dumps(listed, indent=2).encode() + b"\n",
         "LICENSE": (repo_root / "LICENSE").read_bytes(),
-        "README.md": DIRECTORY_README.encode(),
+        "README.md": DIRECTORY_README.format(
+            fallow_version=read_fallow_version(repo_root), cargo_fallow_version=CARGO_FALLOW_VERSION
+        ).encode(),
         "assets/icon.png": (plugin_root / "assets/icon.png").read_bytes(),
     }
     commit = None
@@ -762,7 +913,7 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
                 content = (
                     b"# Project setup\n\n"
                     b"Preview the changes with `" + command + b" install --without mcp --dry-run`.\n"
-                    b"Show the plan to the user. Apply the approved plan with `" + command + b" install --without mcp`.\n"
+                    b"Show the plan to the user, and wait for a yes. Apply the approved plan with `" + command + b" install --without mcp`.\n"
                     b"Check the result with `" + command + b" status --format json --quiet`.\n"
                 )
             elif (
@@ -777,8 +928,9 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
                 url = f"https://github.com/fallow-rs/fallow/blob/{commit}/npm/fallow/{relative.as_posix()}"
                 content = f"[Read the full {path.stem} reference]({url}).\n".encode()
             elif path.suffix == ".md":
-                content = _directory_markdown(relative, content)
+                content = _without_install_steps(relative, _directory_markdown(relative, content))
             files[relative.as_posix()] = content
+    _check_no_install_steps(files)
     size = sum(len(data) for name, data in files.items() if not name.endswith(".png"))
     if size > DIRECTORY_TEXT_LIMIT:
         raise ReleaseError(f"Claude directory text exceeds 500 KiB ({size} bytes)")

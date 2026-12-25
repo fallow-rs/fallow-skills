@@ -86,6 +86,14 @@ The directory package can use existing MCP connections. It cannot register a ser
 The generator removes the hosted server setup instructions and adds `--without mcp` to the setup commands.
 The marketplace installation and the OpenAI ZIP retain the original instructions.
 
+The directory refuses a skill that installs or downloads a program.
+The generator removes each install step and each `npx` step from the skills.
+The skills refer the user to the install section of the directory README.
+That section names one exact release of `fallow` and of `cargo-fallow`.
+`source-lock.json` sets the `fallow` release. `CARGO_FALLOW_VERSION` in `scripts/plugin_release.py` sets the `cargo-fallow` release.
+The `directory-bundle` command, with or without `--check`, fails when a skill still has such a step.
+To fix the failure, add a rewrite to `_without_install_steps`. CI runs the same check.
+
 The directory accepts up to 500 KiB of text from an unverified organization.
 The generator replaces CLI pages larger than 4 KiB with links to the source commit in `source-lock.json`.
 Readers need network access for those pages. The marketplace retains the complete files.

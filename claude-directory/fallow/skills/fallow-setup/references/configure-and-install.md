@@ -25,14 +25,7 @@ When the project has a Knip, jscpd, or stylelint config, preview the migration w
 
 ## Dev dependency
 
-Install Fallow as a dev dependency with the detected package manager:
-
-| Package manager | Command |
-|---|---|
-| npm | `npm install --save-dev fallow` |
-| pnpm | `pnpm add -D fallow` |
-| Yarn | `yarn add -D fallow` |
-| Bun | `bun add -d fallow` |
+Ask the user to add Fallow as a dev dependency. Do not run the install. The command is in the section [Install the command-line tools](https://github.com/fallow-rs/fallow-skills/blob/main/claude-directory/fallow/README.md#install-the-command-line-tools) in the README of this plugin.
 
 A dev dependency pins one Fallow version for every developer, every agent, and CI. Add scripts to `package.json` when the project uses scripts for its other checks, for example `"fallow": "fallow"` and `"fallow:audit": "fallow audit"`.
 
@@ -40,7 +33,7 @@ A dev dependency pins one Fallow version for every developer, every agent, and C
 
 `fallow setup agent install --without mcp` wires Fallow into Claude Code, Codex, Grok Build (formerly Cursor), OpenCode, Gemini CLI, and GitHub Copilot in one pass. It detects the harnesses from the project, the home directory, and the session environment. `--harness` selects them explicitly.
 
-1. Run `fallow setup agent install --without mcp --dry-run --format json --quiet`. Each entry in `steps[]` has a `step`, a `status`, and a `path`. Show the plan to the user.
+1. Run `fallow setup agent install --without mcp --dry-run --format json --quiet`. Each entry in `steps[]` has a `step`, a `status`, and a `path`. Show the plan to the user. Ask for approval and wait for a yes.
 2. Run `fallow setup agent install --without mcp`. Add `--without <step>` to skip a step. Keep `--without mcp` in the command.
 3. Run `fallow setup agent status --format json --quiet`. Check only the entries of the harnesses that step 1 selected. Status also lists the other harnesses (for example `.cursor/mcp.json` in a Claude-only project) as `absent`, which is correct. Skip actions that register a server. Check other `next_actions[]` for a `stale` entry of a selected harness. For an `edited` skill, review the local edits before you use `--force`.
 
