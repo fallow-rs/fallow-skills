@@ -1,1 +1,1 @@
-[Read the full coverage reference](https://github.com/fallow-rs/fallow/blob/6eafe6c977861612fa3480a2f9de497787a0e725/npm/fallow/skills/fallow/references/cli/coverage.md).
+[Read the full coverage reference](https://github.com/fallow-rs/fallow/blob/8b8c515895b821c346ccec3517f6d38aa01c45e8/npm/fallow/skills/fallow/references/cli/coverage.md).
