@@ -1,1 +1,1 @@
-[Read the full dead-code reference](https://github.com/fallow-rs/fallow/blob/3dc8f8106038f4a4c60b3c2480dc2a0a7f8b1686/npm/fallow/skills/fallow/references/cli/dead-code.md).
+[Read the full dead-code reference](https://github.com/fallow-rs/fallow/blob/12c18d753e3422e1765bd8580f267a9402bfa084/npm/fallow/skills/fallow/references/cli/dead-code.md).
