@@ -1,1 +1,1 @@
-[Read the full global-flags reference](https://github.com/fallow-rs/fallow/blob/12c18d753e3422e1765bd8580f267a9402bfa084/npm/fallow/skills/fallow/references/cli/global-flags.md).
+[Read the full global-flags reference](https://github.com/fallow-rs/fallow/blob/51dbeea23dff3f0bf06f6dd47ff54165220c3626/npm/fallow/skills/fallow/references/cli/global-flags.md).
