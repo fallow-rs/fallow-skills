@@ -91,7 +91,7 @@ export const reportText = (report: Report, findings: Finding[], limit: number): 
   return lines.join("\n");
 };
 
-/** Codex keeps `.git` read-only in its sandbox, and fallow needs a git worktree to compare with the base. */
+/** In a read-only Codex thread, fallow cannot create the git worktree that it compares with. */
 export const NOT_ATTRIBUTED =
   "Fallow could not compare with the base in this sandbox, so a finding can be older than this change. The verdict counts all findings in the changed files. Use the diff to see which ones are new.";
 

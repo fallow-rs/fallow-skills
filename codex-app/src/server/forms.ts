@@ -12,6 +12,7 @@ import { appFacing, clientRoot, problemResult, READ_ONLY, type Extra, type Serve
 import { categoryThumbnail } from "./icons.ts";
 import { resolveProject, sandboxFor, sandboxFromMeta, toLocalPath } from "./project.ts";
 import { findingUri } from "./uris.ts";
+import type { OpenTarget } from "../shared/contracts.ts";
 import { openAudit, openDashboard, openImpact, pickerResult, rootPolicy, uiMeta } from "./tools.ts";
 
 const FORM_TIMEOUT_MS = 10 * 60 * 1000;
@@ -386,6 +387,15 @@ const chooseFindings = async (
   return selectionResult(project, focus, candidates, outcome.result);
 };
 
+const OPENERS: Record<
+  OpenTarget,
+  (context: ServerContext, extra: Extra, root: string) => Promise<CallToolResult>
+> = {
+  dashboard: (context, extra, root) => openDashboard(context, extra, { root, waitMs: 1500, trusted: true }),
+  audit: (context, extra, root) => openAudit(context, extra, { root, trusted: true }),
+  impact: (context, extra, root) => openImpact(context, extra, { root, trusted: true }),
+};
+
 export const registerForms = (context: ServerContext): void => {
   const { server } = context;
   const app = appFacing(server);
@@ -495,9 +505,7 @@ export const registerForms = (context: ServerContext): void => {
           open,
         );
       // The folder comes from the user's answer in a host form, not from the app iframe.
-      if (open === "impact") return openImpact(context, extra, { root, trusted: true });
-      if (open === "audit") return openAudit(context, extra, { root, trusted: true });
-      return openDashboard(context, extra, { root, waitMs: 1500, trusted: true });
+      return OPENERS[open](context, extra, root);
     },
   );
 };

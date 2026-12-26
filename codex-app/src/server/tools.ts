@@ -174,13 +174,13 @@ export const openAudit = async (
  * history, which would look like "nothing recorded yet".
  */
 const newerStoreProblem = (warnings: readonly string[]): FallowProblem | null => {
-  const warning = warnings.find((line) => /fallow impact: the store .* has schema_version/.test(line));
+  const warning = warnings.find((line) => /fallow impact: (the store .* has schema_version|ignoring unreadable store)/.test(line));
   if (warning === undefined) return null;
   const writer = /by fallow ([\w.-]+)\)/.exec(warning)?.[1];
   return {
     code: "impact_store_newer",
     title: "This Impact history needs a newer Fallow",
-    detail: `Fallow ${writer ?? "in a newer version"} wrote the history of this project, and the Fallow that the app runs is older. The history is unchanged. Update the older Fallow, then try again.`,
+    detail: `${writer === undefined ? "A newer Fallow probably" : `Fallow ${writer}`} wrote the history of this project, and the Fallow that the app runs cannot read it. The history is unchanged. Update that Fallow, then try again.`,
     fix: "npm install --global fallow@latest",
   };
 };

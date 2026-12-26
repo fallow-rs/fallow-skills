@@ -1892,7 +1892,7 @@ ol {
   flex-direction: column;
   gap: var(--f-gap);
   padding: 14px;
-  max-width: 640px;
+  max-width: 760px;
 }
 
 .f-impact-figures {

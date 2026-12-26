@@ -139,6 +139,16 @@ const withScore = (combined: Json, score: RunResult): Json =>
       }
     : combined;
 
+const baseNotices = (base: string | null, fellBack: boolean): string[] =>
+  fellBack
+    ? [
+        `Fallow could not find the base ${base}, so this report covers the whole project. Set the base branch in the plugin settings.`,
+      ]
+    : [];
+
+const scoreNotices = (problem: FallowProblem | null): string[] =>
+  problem === null ? [] : [`Fallow could not calculate the health score. ${problem.detail}`];
+
 const completedReport = (
   run: AnalysisRun,
   result: Extract<RunResult, { ok: true }>,
@@ -152,18 +162,43 @@ const completedReport = (
     base: fellBack ? null : run.base,
     analyzedAt,
   }),
-  notices: [
-    ...(fellBack
-      ? [
-          `Fallow could not find the base ${run.base}, so this report covers the whole project. Set the base branch in the plugin settings.`,
-        ]
-      : []),
-    ...(scoreProblem === null ? [] : [`Fallow could not calculate the health score. ${scoreProblem.detail}`]),
-  ],
+  notices: [...baseNotices(run.base, fellBack), ...scoreNotices(scoreProblem)],
 });
 
 const needsWorktree = (result: RunResult): boolean =>
   !result.ok && /could not create a temporary worktree/.test(result.problem.detail);
+
+/** A report without a score stays available to the other tools, but the next analysis runs again. */
+const storageTime = (scoreProblem: FallowProblem | null): number =>
+  scoreProblem === null ? Date.now() : 0;
+
+const problemOf = (result: RunResult): FallowProblem | null => (result.ok ? null : result.problem);
+
+const sandboxOf = (request: Pick<AnalyzeRequest, "settings" | "sandbox">): AnalyzeRequest["sandbox"] =>
+  request.settings.sandbox ? request.sandbox : null;
+
+type AuditRequest = Omit<AnalyzeRequest, "scope" | "force">;
+
+const auditArgs = ({ base, production, settings }: AuditRequest): string[] => {
+  const args = ["audit", "--format", "json", "--quiet"];
+  const ref = base ?? settings.baseRef;
+  if (ref.length > 0) args.push("--base", ref);
+  if (production ?? settings.production) args.push("--production");
+  return args;
+};
+
+const runAudit = async (request: AuditRequest): Promise<RunResult> => {
+  const run = (extra: string[]): Promise<RunResult> =>
+    runFallow({
+      root: request.project.root,
+      args: [...auditArgs(request), ...extra],
+      source: request.settings.source,
+      sandbox: sandboxOf(request),
+    });
+  const compared = await run([]);
+  // In a read-only Codex thread, fallow cannot create the worktree that it compares with.
+  return needsWorktree(compared) ? run(["--gate", "all"]) : compared;
+};
 
 /** Runs fallow, keeps the latest reports in memory, and joins concurrent runs for the same key. */
 export const createAnalyzer = (): AnalyzerMethods => {
@@ -217,9 +252,13 @@ export const createAnalyzer = (): AnalyzerMethods => {
     const report = completedReport(run, result, fellBack, scoreProblem, analyzedAt);
     const findings = allFindings(run.request.project.root, result.json);
     if (run.cacheable && !fellBack) {
-      // A report without a score stays available to the other tools, but the next analysis runs again.
-      const storedAt = scoreProblem === null ? Date.now() : 0;
-      remember({ key: run.key, report, findings, startedAt: run.startedAt, storedAt });
+      remember({
+        key: run.key,
+        report,
+        findings,
+        startedAt: run.startedAt,
+        storedAt: storageTime(scoreProblem),
+      });
     }
     return { ok: true, report, findings };
   };
@@ -231,7 +270,7 @@ export const createAnalyzer = (): AnalyzerMethods => {
       const shared = {
         root: project.root,
         source: settings.source,
-        sandbox: settings.sandbox ? run.request.sandbox : null,
+        sandbox: sandboxOf(run.request),
       };
       const [result, score] = await Promise.all([
         runFallow({ ...shared, args: run.args }),
@@ -239,7 +278,7 @@ export const createAnalyzer = (): AnalyzerMethods => {
       ]);
       if (!result.ok) return result;
       const merged = { ...result, json: withScore(result.json, score) };
-      return finishAnalysis(run, merged, score.ok ? null : score.problem, analyzedAt);
+      return finishAnalysis(run, merged, problemOf(score), analyzedAt);
     } catch (error) {
       return { ok: false, problem: unexpected(error) };
     }
@@ -278,24 +317,11 @@ export const createAnalyzer = (): AnalyzerMethods => {
     return startAnalysis(request, options.scope, options.production, base);
   };
 
-  const audit = async (request: Omit<AnalyzeRequest, "scope" | "force">): Promise<AuditOutcome> => {
-    const { project, settings } = request;
+  const audit = async (request: AuditRequest): Promise<AuditOutcome> => {
+    const { project } = request;
     seen.add(project.root);
-    const base = request.base ?? (settings.baseRef.length > 0 ? settings.baseRef : null);
-    const args = ["audit", "--format", "json", "--quiet"];
-    if (base !== null) args.push("--base", base);
-    if (request.production ?? settings.production) args.push("--production");
     const analyzedAt = new Date().toISOString();
-    const run = (extra: string[]): Promise<RunResult> =>
-      runFallow({
-        root: project.root,
-        args: [...args, ...extra],
-        source: settings.source,
-        sandbox: settings.sandbox ? request.sandbox : null,
-      });
-    const compared = await run([]);
-    // The Codex sandbox keeps `.git` read-only, so fallow cannot check out the base to compare with.
-    const result = needsWorktree(compared) ? await run(["--gate", "all"]) : compared;
+    const result = await runAudit(request);
     if (!result.ok) return result;
     if (!VERDICTS.has(String(result.json["verdict"]))) {
       return {

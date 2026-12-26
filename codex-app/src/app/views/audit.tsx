@@ -33,6 +33,101 @@ const AuditStats = ({ audit }: { audit: AuditResult }): JSX.Element => {
   );
 };
 
+const auditScope = ({ project, changedFiles }: AuditResult): string => {
+  const name = project.branch === null ? project.name : `${project.name} on ${project.branch}`;
+  return changedFiles === 0
+    ? `${name} · no files changed since`
+    : `${name} · ${changedFiles} changed files against`;
+};
+
+const AuditVerdict = ({
+  audit,
+  busy,
+  onRerun,
+}: {
+  audit: AuditResult;
+  busy: boolean;
+  onRerun: () => void;
+}): JSX.Element => {
+  const copy = VERDICT_COPY[audit.verdict];
+  return (
+    <section class={`f-verdict f-verdict-${audit.verdict}`}>
+      <span class="f-verdict-icon">
+        <Icon name={audit.verdict === "pass" ? "check" : "alert"} size={20} />
+      </span>
+      <div class="f-verdict-text">
+        <p class="f-verdict-label">Audit {audit.verdict}</p>
+        <h1>{copy.title}</h1>
+        <p class="f-subtle">
+          {auditScope(audit)} <code>{audit.baseDescription ?? audit.base}</code> · {relativeTime(audit.analyzedAt)}
+        </p>
+        {audit.changedFiles === 0 ? null : <p class="f-subtle">{audit.attributed ? copy.body : NOT_COMPARED}</p>}
+      </div>
+      <Button
+        size="sm"
+        variant="ghost"
+        icon="refresh"
+        title="Audit again"
+        busy={busy}
+        onClick={onRerun}
+      />
+    </section>
+  );
+};
+
+const AuditFilters = ({
+  host,
+  audit,
+  onlyNew,
+  onOnlyNew,
+}: {
+  host: Host;
+  audit: AuditResult;
+  onlyNew: boolean;
+  onOnlyNew: (value: boolean) => void;
+}): JSX.Element | null => {
+  const introduced = audit.findings.filter((finding) => finding.introduced === true);
+  if (!audit.attributed) return null;
+  return (
+    <div class="f-filters">
+      <div class="f-segmented" role="group" aria-label="Findings">
+        <button
+          type="button"
+          class="cursor-interaction"
+          aria-pressed={onlyNew}
+          onClick={() => onOnlyNew(true)}
+        >
+          New {audit.introduced}
+        </button>
+        <button
+          type="button"
+          class="cursor-interaction"
+          aria-pressed={!onlyNew}
+          onClick={() => onOnlyNew(false)}
+        >
+          All {audit.findings.length}
+        </button>
+      </div>
+      {host.canMessage && introduced.length > 0 ? (
+        <Button
+          size="sm"
+          variant="primary"
+          icon="sparkle"
+          onClick={() =>
+            void host.send(
+              `Fix the ${introduced.length} findings that this branch introduced, then run the Fallow audit again.`,
+              introduced,
+              audit.project,
+            )
+          }
+        >
+          Fix new findings
+        </Button>
+      ) : null}
+    </div>
+  );
+};
+
 export const AuditView = ({
   host,
   audit,
@@ -46,11 +141,9 @@ export const AuditView = ({
   const [detail, setDetail] = useState<Finding | null>(null);
   const [onlyNew, setOnlyNew] = useState(audit.introduced > 0);
   const [busy, setBusy] = useState(false);
-  const copy = VERDICT_COPY[audit.verdict];
   const findings = onlyNew
     ? audit.findings.filter((finding) => finding.introduced === true)
     : audit.findings;
-  const introduced = audit.findings.filter((finding) => finding.introduced === true);
 
   const rerun = async (): Promise<void> => {
     setBusy(true);
@@ -81,32 +174,7 @@ export const AuditView = ({
 
   return (
     <div class="f-audit">
-      <section class={`f-verdict f-verdict-${audit.verdict}`}>
-        <span class="f-verdict-icon">
-          <Icon name={audit.verdict === "pass" ? "check" : "alert"} size={20} />
-        </span>
-        <div class="f-verdict-text">
-          <p class="f-verdict-label">Audit {audit.verdict}</p>
-          <h1>{copy.title}</h1>
-          <p class="f-subtle">
-            {audit.project.name}
-            {audit.project.branch === null ? "" : ` on ${audit.project.branch}`} ·{" "}
-            {audit.changedFiles === 0
-              ? "no files changed since "
-              : `${audit.changedFiles} changed files against `}
-            <code>{audit.baseDescription ?? audit.base}</code> · {relativeTime(audit.analyzedAt)}
-          </p>
-          {audit.changedFiles === 0 ? null : <p class="f-subtle">{audit.attributed ? copy.body : NOT_COMPARED}</p>}
-        </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="refresh"
-          title="Audit again"
-          busy={busy}
-          onClick={() => void rerun()}
-        />
-      </section>
+      <AuditVerdict audit={audit} busy={busy} onRerun={() => void rerun()} />
 
       <AuditStats audit={audit} />
 
@@ -114,44 +182,7 @@ export const AuditView = ({
         <EmptyState icon="check" title="No findings in the changed files" />
       ) : (
         <>
-          <div class="f-filters">
-            {audit.attributed ? (
-            <div class="f-segmented" role="group" aria-label="Findings">
-              <button
-                type="button"
-                class="cursor-interaction"
-                aria-pressed={onlyNew}
-                onClick={() => setOnlyNew(true)}
-              >
-                New {audit.introduced}
-              </button>
-              <button
-                type="button"
-                class="cursor-interaction"
-                aria-pressed={!onlyNew}
-                onClick={() => setOnlyNew(false)}
-              >
-                All {audit.findings.length}
-              </button>
-            </div>
-            ) : null}
-            {host.canMessage && introduced.length > 0 ? (
-              <Button
-                size="sm"
-                variant="primary"
-                icon="sparkle"
-                onClick={() =>
-                  void host.send(
-                    `Fix the ${introduced.length} findings that this branch introduced, then run the Fallow audit again.`,
-                    introduced,
-                    audit.project,
-                  )
-                }
-              >
-                Fix new findings
-              </Button>
-            ) : null}
-          </div>
+          <AuditFilters host={host} audit={audit} onlyNew={onlyNew} onOnlyNew={setOnlyNew} />
           <FindingList
             host={host}
             project={audit.project}

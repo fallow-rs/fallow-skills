@@ -37471,6 +37471,10 @@ var withScore = (combined, score) => score.ok ? {
   ...combined,
   health: { ...record2(combined["health"]), health_score: score.json["health_score"] }
 } : combined;
+var baseNotices = (base, fellBack) => fellBack ? [
+  `Fallow could not find the base ${base}, so this report covers the whole project. Set the base branch in the plugin settings.`
+] : [];
+var scoreNotices = (problem) => problem === null ? [] : [`Fallow could not calculate the health score. ${problem.detail}`];
 var completedReport = (run2, result, fellBack, scoreProblem, analyzedAt) => ({
   ...toReport(result.json, {
     project: run2.request.project,
@@ -37478,14 +37482,29 @@ var completedReport = (run2, result, fellBack, scoreProblem, analyzedAt) => ({
     base: fellBack ? null : run2.base,
     analyzedAt
   }),
-  notices: [
-    ...fellBack ? [
-      `Fallow could not find the base ${run2.base}, so this report covers the whole project. Set the base branch in the plugin settings.`
-    ] : [],
-    ...scoreProblem === null ? [] : [`Fallow could not calculate the health score. ${scoreProblem.detail}`]
-  ]
+  notices: [...baseNotices(run2.base, fellBack), ...scoreNotices(scoreProblem)]
 });
 var needsWorktree = (result) => !result.ok && /could not create a temporary worktree/.test(result.problem.detail);
+var storageTime = (scoreProblem) => scoreProblem === null ? Date.now() : 0;
+var problemOf = (result) => result.ok ? null : result.problem;
+var sandboxOf = (request) => request.settings.sandbox ? request.sandbox : null;
+var auditArgs = ({ base, production, settings }) => {
+  const args = ["audit", "--format", "json", "--quiet"];
+  const ref = base ?? settings.baseRef;
+  if (ref.length > 0) args.push("--base", ref);
+  if (production ?? settings.production) args.push("--production");
+  return args;
+};
+var runAudit = async (request) => {
+  const run2 = (extra) => runFallow({
+    root: request.project.root,
+    args: [...auditArgs(request), ...extra],
+    source: request.settings.source,
+    sandbox: sandboxOf(request)
+  });
+  const compared = await run2([]);
+  return needsWorktree(compared) ? run2(["--gate", "all"]) : compared;
+};
 var createAnalyzer = () => {
   const cache = /* @__PURE__ */ new Map();
   const running = /* @__PURE__ */ new Map();
@@ -37519,8 +37538,13 @@ var createAnalyzer = () => {
     const report = completedReport(run2, result, fellBack, scoreProblem, analyzedAt);
     const findings = allFindings(run2.request.project.root, result.json);
     if (run2.cacheable && !fellBack) {
-      const storedAt = scoreProblem === null ? Date.now() : 0;
-      remember({ key: run2.key, report, findings, startedAt: run2.startedAt, storedAt });
+      remember({
+        key: run2.key,
+        report,
+        findings,
+        startedAt: run2.startedAt,
+        storedAt: storageTime(scoreProblem)
+      });
     }
     return { ok: true, report, findings };
   };
@@ -37531,7 +37555,7 @@ var createAnalyzer = () => {
       const shared = {
         root: project.root,
         source: settings.source,
-        sandbox: settings.sandbox ? run2.request.sandbox : null
+        sandbox: sandboxOf(run2.request)
       };
       const [result, score] = await Promise.all([
         runFallow({ ...shared, args: run2.args }),
@@ -37539,7 +37563,7 @@ var createAnalyzer = () => {
       ]);
       if (!result.ok) return result;
       const merged = { ...result, json: withScore(result.json, score) };
-      return finishAnalysis(run2, merged, score.ok ? null : score.problem, analyzedAt);
+      return finishAnalysis(run2, merged, problemOf(score), analyzedAt);
     } catch (error62) {
       return { ok: false, problem: unexpected(error62) };
     }
@@ -37569,21 +37593,10 @@ var createAnalyzer = () => {
     return startAnalysis(request, options.scope, options.production, base);
   };
   const audit = async (request) => {
-    const { project, settings } = request;
+    const { project } = request;
     seen.add(project.root);
-    const base = request.base ?? (settings.baseRef.length > 0 ? settings.baseRef : null);
-    const args = ["audit", "--format", "json", "--quiet"];
-    if (base !== null) args.push("--base", base);
-    if (request.production ?? settings.production) args.push("--production");
     const analyzedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const run2 = (extra) => runFallow({
-      root: project.root,
-      args: [...args, ...extra],
-      source: settings.source,
-      sandbox: settings.sandbox ? request.sandbox : null
-    });
-    const compared = await run2([]);
-    const result = needsWorktree(compared) ? await run2(["--gate", "all"]) : compared;
+    const result = await runAudit(request);
     if (!result.ok) return result;
     if (!VERDICTS.has(String(result.json["verdict"]))) {
       return {
@@ -39274,13 +39287,13 @@ var openAudit = async (context, extra, options) => {
   );
 };
 var newerStoreProblem = (warnings) => {
-  const warning = warnings.find((line) => /fallow impact: the store .* has schema_version/.test(line));
+  const warning = warnings.find((line) => /fallow impact: (the store .* has schema_version|ignoring unreadable store)/.test(line));
   if (warning === void 0) return null;
   const writer = /by fallow ([\w.-]+)\)/.exec(warning)?.[1];
   return {
     code: "impact_store_newer",
     title: "This Impact history needs a newer Fallow",
-    detail: `Fallow ${writer ?? "in a newer version"} wrote the history of this project, and the Fallow that the app runs is older. The history is unchanged. Update the older Fallow, then try again.`,
+    detail: `${writer === void 0 ? "A newer Fallow probably" : `Fallow ${writer}`} wrote the history of this project, and the Fallow that the app runs cannot read it. The history is unchanged. Update that Fallow, then try again.`,
     fix: "npm install --global fallow@latest"
   };
 };
@@ -40113,6 +40126,11 @@ var chooseFindings = async (context, extra, project, byCategory, focus) => {
   if (outcome.result.action !== "accept") return declined(outcome, project, byCategory);
   return selectionResult(project, focus, candidates, outcome.result);
 };
+var OPENERS = {
+  dashboard: (context, extra, root) => openDashboard(context, extra, { root, waitMs: 1500, trusted: true }),
+  audit: (context, extra, root) => openAudit(context, extra, { root, trusted: true }),
+  impact: (context, extra, root) => openImpact(context, extra, { root, trusted: true })
+};
 var registerForms = (context) => {
   const { server: server2 } = context;
   const app = appFacing(server2);
@@ -40201,9 +40219,7 @@ var registerForms = (context) => {
           "Codex returned a folder that Fallow cannot read. Open the folder in a Codex thread instead.",
           open4
         );
-      if (open4 === "impact") return openImpact(context, extra, { root, trusted: true });
-      if (open4 === "audit") return openAudit(context, extra, { root, trusted: true });
-      return openDashboard(context, extra, { root, waitMs: 1500, trusted: true });
+      return OPENERS[open4](context, extra, root);
     }
   );
 };
