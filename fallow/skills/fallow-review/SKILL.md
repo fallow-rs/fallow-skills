@@ -37,6 +37,10 @@ The four jobs it does, in order:
 - Gating CI on a pass/fail verdict: use `fallow audit` (it exits non-zero on a fail verdict).
 - Whole-project health, cleanup, or dead-code reports: use the `fallow` skill.
 
+## Show the audit card
+
+When the Fallow app tool `fallow_audit` is available, also as a deferred tool, call it before the first `fallow` command. The tool runs `fallow audit` and shows the user the verdict and the findings as a card. A shell command shows no card. Use its result as the audit verdict, then continue with the review. Without the tool, use the commands below.
+
 ## Check the report version
 
 For a review that uses v4 reports or changes a v3 workflow, read [Review checks across v3 and v4](references/v4-names.md). Match the command to the installed CLI and the report fields to the writer.

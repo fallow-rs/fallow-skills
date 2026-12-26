@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 - The Fallow app can audit changes in a read-only Codex thread. Fallow cannot create a git worktree there, so it cannot compare with the base branch. The app then shows all findings in the changed files and says that it cannot tell which ones are new.
 - **Try again** and the project picker open the view that you asked for, not always the dashboard.
 - The dashboard says why it has no health score when Fallow cannot calculate one.
+- An audit request in Codex shows the audit card. The `fallow-review` skill now calls the app tool `fallow_audit` before it runs `fallow` in a shell.
 - **Audit again** works after a restart of the app server. It asked for the project before.
 - The skills in the Claude directory bundle no longer install or download a program. When `fallow` or `cargo-fallow` is missing, they refer the user to the install section of the README, which names one exact release of each tool. The marketplace plugin does not change.
 - The Claude directory bundle no longer links to CLI reference pages on GitHub. Those pages now name the `fallow` command that prints the reference, or hold the full text. The bundle README no longer gives the install command of the marketplace plugin.

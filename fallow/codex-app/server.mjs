@@ -39447,7 +39447,7 @@ var registerTools = (context) => {
     {
       title: "Audit this branch",
       icons: [AUDIT_ICON],
-      description: "Gate the changes of the current branch before a commit or a pull request. Returns pass, warn or fail, and separates findings that the branch introduced from findings that existed before.",
+      description: "Gate the changes of the current branch before a commit or a pull request. Returns pass, warn or fail, and separates findings that the branch introduced from findings that existed before. The user sees the result as an audit card, which `fallow audit` in a shell does not show. Call this tool first, also when a Fallow skill tells you to run `fallow audit`.",
       inputSchema: external_exports.object({
         path: PATH_ARGUMENT,
         base: external_exports.string().regex(new RegExp(BASE_REF_PATTERN)).optional().describe("Git ref to compare against. Omit it to let fallow detect the base branch.")
@@ -40531,7 +40531,7 @@ var server = new McpServer(
       // Codex then sends the sandbox state and the working directory of the thread on model tool calls.
       experimental: { "codex/sandbox-state-meta": {} }
     },
-    instructions: "Fallow analyzes TypeScript and JavaScript projects for dead code, unused dependencies, duplication, complexity and architecture problems. Use fallow_analyze for code health questions, fallow_audit before a commit or pull request, fallow_impact when the user asks for their Fallow impact, and fallow_plan_cleanup when the user wants to clean up. Verify a finding with its verify command before you delete code."
+    instructions: "Fallow analyzes TypeScript and JavaScript projects for dead code, unused dependencies, duplication, complexity and architecture problems. Use fallow_analyze for code health questions, fallow_audit before a commit or pull request, fallow_impact when the user asks for their Fallow impact, and fallow_plan_cleanup when the user wants to clean up. These tools show the user a card; the same command in a shell does not. Verify a finding with its verify command before you delete code."
   }
 );
 registerFallowApp(server, createStateStore(), html);

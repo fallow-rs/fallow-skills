@@ -369,7 +369,7 @@ export const registerTools = (context: ServerContext): void => {
       title: "Audit this branch",
       icons: [AUDIT_ICON],
       description:
-        "Gate the changes of the current branch before a commit or a pull request. Returns pass, warn or fail, and separates findings that the branch introduced from findings that existed before.",
+        "Gate the changes of the current branch before a commit or a pull request. Returns pass, warn or fail, and separates findings that the branch introduced from findings that existed before. The user sees the result as an audit card, which `fallow audit` in a shell does not show. Call this tool first, also when a Fallow skill tells you to run `fallow audit`.",
       inputSchema: z.object({
         path: PATH_ARGUMENT,
         base: z
