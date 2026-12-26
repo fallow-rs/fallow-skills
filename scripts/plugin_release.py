@@ -833,7 +833,7 @@ licensed.
 
 def _directory_cli_help(topic: str, content: bytes) -> bytes:
     """A short page with the title of the full page and the commands that print the reference."""
-    title = content.decode("utf-8").splitlines()[0]
+    title = content.decode("utf-8").partition("\n")[0].rstrip()
     if not title.startswith("# "):
         raise ReleaseError(f"skills/fallow/references/cli/{topic}.md does not start with a title")
     commands = "\n".join(DIRECTORY_CLI_HELP[topic])
@@ -939,10 +939,15 @@ def _without_install_steps(relative: Path, content: bytes) -> tuple[bytes, list[
 def check_directory_rewrites(repo_root: Path) -> None:
     """Refuse a skill whose install instructions changed, because the bundle would keep the new wording."""
     skills_root = repo_root / PLUGIN_ROOT
+    replaced = {f"skills/fallow/references/cli/{topic}.md" for topic in DIRECTORY_CLI_HELP}
+    missing = sorted(name for name in replaced if not (skills_root / name).is_file())
+    if missing:
+        raise ReleaseError("These pages do not exist. Update DIRECTORY_CLI_HELP: " + "; ".join(missing))
     problems = []
     for name in sorted({path.relative_to(skills_root).as_posix() for path in (skills_root / "skills").rglob("*.md")}
-                       | DIRECTORY_INSTALL_REWRITES.keys()
-                       | {f"skills/fallow/references/cli/{topic}.md" for topic in DIRECTORY_CLI_HELP}):
+                       | DIRECTORY_INSTALL_REWRITES.keys()):
+        if name in replaced:
+            continue
         path = skills_root / name
         if not path.is_file():
             problems.append(f"{name}: missing file")

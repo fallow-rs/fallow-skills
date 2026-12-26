@@ -348,10 +348,20 @@ class PluginReleaseTest(unittest.TestCase):
             self.assertTrue(text.startswith("# "), str(page))
             self.assertNotIn("github.com/fallow-rs/fallow/blob", text, str(page))
 
+    def test_directory_check_names_the_table_of_a_missing_cli_page(self):
+        root = Path(__file__).resolve().parents[1]
+        shutil.copytree(root / "fallow/skills", self.root / "fallow/skills", dirs_exist_ok=True)
+        cli = self.root / "fallow/skills/fallow/references/cli"
+        with (cli / "audit.md").open("a", encoding="utf-8") as page:
+            page.write("run: npx fallow@1.2.3 audit --ci\n")
+        check_directory_rewrites(self.root)
+        (cli / "list.md").unlink()
+        with self.assertRaisesRegex(ReleaseError, r"DIRECTORY_CLI_HELP: .*cli/list\.md"):
+            check_directory_rewrites(self.root)
+
     def test_directory_limits_text_before_replacing_the_bundle(self):
         self._write("LICENSE", "MIT License\n")
         (self.root / "fallow/skills/fallow/hooks/run.sh").unlink()
-        self._write_json("source-lock.json", {"commit": "a" * 40, "fallowVersion": "1.2.3"})
         topic = "skills/fallow/references/cli/audit.md"
         self._write("fallow/" + topic, "# Audit\n" + "x" * 8000)
         bundle = build_directory_bundle(self.root)
