@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
 - The dashboard says why it has no health score when Fallow cannot calculate one.
 - An audit request in Codex shows the audit card. The `fallow-review` skill now calls the app tool `fallow_audit` before it runs `fallow` in a shell.
 - **Plan cleanup** on the dashboard works when the host shows no form. In Claude the button did nothing, and in Codex with Full access it showed only a notice. The button now asks the assistant to plan the cleanup in the chat.
+- The app waits for a cleanup form or a long analysis. It stopped after one minute with "Request timed out", also while you filled in the form.
 - The finding page and the next steps show code names as code. The finding page mentions dynamic imports only for unused code and dependencies.
 - **Audit again** works after a restart of the app server. It asked for the project before.
 - The skills in the Claude directory bundle no longer install or download a program. When `fallow` or `cargo-fallow` is missing, they refer the user to the install section of the README, which names one exact release of each tool. The marketplace plugin does not change.

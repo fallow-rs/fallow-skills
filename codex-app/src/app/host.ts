@@ -48,6 +48,12 @@ export const viewOf = (result: CallToolResult | undefined): ViewPayload | null =
 type Listener = () => void;
 
 /** The bridge between the views and the host. Every extension is optional; callers check the flags. */
+/**
+ * The server owns the real limits: 3 minutes for a fallow run and 10 minutes for each of the two
+ * cleanup forms. The SDK default of 1 minute would end a call while the user still fills in a form.
+ */
+const TOOL_CALL_TIMEOUT_MS = 25 * 60 * 1000;
+
 export class Host {
   readonly app: App;
   readonly openai: OpenAIExtensions;
@@ -132,7 +138,10 @@ export class Host {
   }
 
   async call(name: string, args: Record<string, unknown> = {}): Promise<CallToolResult> {
-    return (await this.app.callServerTool({ name, arguments: args })) as CallToolResult;
+    return (await this.app.callServerTool(
+      { name, arguments: args },
+      { timeout: TOOL_CALL_TIMEOUT_MS },
+    )) as CallToolResult;
   }
 
   /**
