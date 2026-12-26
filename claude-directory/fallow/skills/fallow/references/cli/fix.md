@@ -1,1 +1,7 @@
-[Read the full fix reference](https://github.com/fallow-rs/fallow/blob/30f5585827ea66df7ab2a293eea8c9b032e85f7b/npm/fallow/skills/fallow/references/cli/fix.md).
+# `fix`: Auto-Remove Unused Code
+
+Get the reference from the installed `fallow`:
+
+```bash
+fallow fix --help
+```

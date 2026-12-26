@@ -96,8 +96,10 @@ The command also fails when a rewrite matches no text, because the source skill 
 To fix a failure, update `DIRECTORY_INSTALL_REWRITES`. CI runs the same check.
 
 The directory accepts up to 500 KiB of text from an unverified organization.
-The generator replaces CLI pages larger than 4 KiB with links to the source commit in `source-lock.json`.
-Readers need network access for those pages. The marketplace retains the complete files.
+The generator replaces the CLI pages in `DIRECTORY_CLI_HELP` with short pages.
+Each short page names the `fallow` commands that print the reference. The marketplace retains the complete files.
+The `agent` page is a short setup page without the MCP step. The bundle holds each other CLI page in full, without install steps. When the total is too large, add a page to `DIRECTORY_CLI_HELP`.
+The directory README does not name the marketplace plugin, because the directory refuses a listing that sends users to another install.
 The generator checks the total before it replaces the bundle. CI runs the same check.
 
 The listing follows `main`, so a merged version bump is a new directory
