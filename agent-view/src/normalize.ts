@@ -14,7 +14,7 @@ import type {
 } from "./contracts.ts";
 import { array, boolean, isRecord, number, record, string, type Json } from "./json.ts";
 import { relativePath } from "./path.ts";
-import { complexityRule, DUPLICATION_RULE, ruleForKey, type RuleInfo } from "./rules.ts";
+import { complexityRule, DUPLICATION_RULE, ruleForId, ruleForKey, type RuleInfo } from "./rules.ts";
 
 /** The app renders at most this many findings; counts still cover every finding. */
 const REPORT_FINDINGS_LIMIT = 1500;
@@ -165,54 +165,89 @@ const relatedFiles = (root: string, item: Json): CloneInstance[] =>
     .filter((file): file is string => file !== null)
     .map((file) => ({ path: repoPath(root, file), startLine: 0, endLine: 0 }));
 
-const checkFindings = (root: string, section: Json): Finding[] =>
-  Object.entries(section).flatMap(([key, value]) => {
+const checkFinding = (root: string, info: RuleInfo, item: Json): Finding[] => {
+  const rawPath = pathOf(item);
+  if (rawPath === null) return [];
+  const path = repoPath(root, rawPath);
+  const symbol = symbolOf(item);
+  const line = number(item["line"]) ?? number(firstImporter(item)["line"]);
+  const id = string(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${symbol ?? ""}`;
+  return [
+    {
+      id,
+      rule: info.rule,
+      title: info.title,
+      category: info.category,
+      level: toLevel(item["effective_severity"] ?? "error"),
+      message: messageFor(info, item, symbol),
+      path,
+      line,
+      symbol,
+      introduced: boolean(item["introduced"]),
+      verify: verifyFor(info.rule, path, symbol),
+      actions: toActions(item["actions"]),
+      related: relatedFiles(root, item),
+    },
+  ];
+};
+
+/**
+ * Fallow 4 lists every finding of a section in one `findings` array of rows. Fallow 3 has one array
+ * per rule. A row keeps the Fallow 3 fields of the finding under `details`.
+ */
+const reportRows = (section: Json): Json[] | null => {
+  const rows = section["findings"];
+  return Array.isArray(rows) ? rows.filter(isRecord).filter((row) => isRecord(row["details"])) : null;
+};
+
+const rowItem = (row: Json): Json => {
+  const details = record(row["details"]);
+  const location = record(row["location"]);
+  return {
+    ...details,
+    path: details["path"] ?? location["path"],
+    line: details["line"] ?? location["line"],
+    finding_id: row["finding_id"],
+    actions: row["actions"],
+    effective_severity: row["severity"] ?? details["effective_severity"],
+    introduced: row["introduced"] ?? details["introduced"],
+  };
+};
+
+const checkFindings = (root: string, section: Json): Finding[] => {
+  const rows = reportRows(section);
+  if (rows !== null) {
+    return rows.flatMap((row) => checkFinding(root, ruleForId(string(row["rule"]) ?? "finding"), rowItem(row)));
+  }
+  return Object.entries(section).flatMap(([key, value]) => {
     if (!Array.isArray(value) || key === "workspace_diagnostics") return [];
     const info = ruleForKey(key);
-    return value.filter(isRecord).flatMap((item): Finding[] => {
-      const rawPath = pathOf(item);
-      if (rawPath === null) return [];
-      const path = repoPath(root, rawPath);
-      const symbol = symbolOf(item);
-      const line = number(item["line"]) ?? number(firstImporter(item)["line"]);
-      const id = string(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${symbol ?? ""}`;
-      return [
-        {
-          id,
-          rule: info.rule,
-          title: info.title,
-          category: info.category,
-          level: toLevel(item["effective_severity"] ?? "error"),
-          message: messageFor(info, item, symbol),
-          path,
-          line,
-          symbol,
-          introduced: boolean(item["introduced"]),
-          verify: verifyFor(info.rule, path, symbol),
-          actions: toActions(item["actions"]),
-          related: relatedFiles(root, item),
-        },
-      ];
-    });
+    return value.filter(isRecord).flatMap((item) => checkFinding(root, info, item));
   });
+};
 
 const complexityFindings = (root: string, section: Json): Finding[] =>
   array(section["findings"])
     .filter(isRecord)
-    .flatMap((item): Finding[] => {
+    .map((row) => (isRecord(row["details"]) ? { ...rowItem(row), rule: row["rule"] } : row))
+    .flatMap((item: Json): Finding[] => {
       const rawPath = string(item["path"]);
       if (rawPath === null) return [];
       const path = repoPath(root, rawPath);
       const name = clean(string(item["name"]) ?? "<anonymous>", 160);
       const line = number(item["line"]);
-      const info = complexityRule(string(item["exceeded"]) ?? "");
+      const info = complexityRule(string(item["rule"]) ?? string(item["exceeded"]) ?? "");
       const parts = [
         `cyclomatic ${number(item["cyclomatic"]) ?? "?"}`,
         `cognitive ${number(item["cognitive"]) ?? "?"}`,
       ];
       const crap = number(item["crap"]);
       if (crap !== null) parts.push(`CRAP ${crap}`);
-      const id = `complexity:${path}:${line ?? 0}:${name}`;
+      // Fallow 4 reports one finding per exceeded limit, so a function can have more than one.
+      const id =
+        item["rule"] === undefined
+          ? `complexity:${path}:${line ?? 0}:${name}`
+          : (string(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${name}`);
       return [
         {
           id,
@@ -391,12 +426,13 @@ export interface ReportContext {
 /** Every finding of a combined `fallow --format json` run, sorted. Used by the report, mentions and resources. */
 export const allFindings = (root: string, raw: Json): Finding[] =>
   sortFindings([
-    ...checkFindings(root, record(raw["check"])),
+    ...checkFindings(root, record(raw["dead_code"] ?? raw["check"])),
+    ...checkFindings(root, record(raw["architecture"])),
     ...cloneFindings(root, record(raw["duplication"] ?? raw["dupes"])),
     ...complexityFindings(root, record(raw["health"])),
   ]);
 
-/** Builds the dashboard report from a combined `fallow --score --format json` run. */
+/** Builds the dashboard report from a combined `fallow --format json` run with a `health_score`. */
 export const toReport = (raw: Json, context: ReportContext): Report => {
   const root = context.project.root;
   const health = record(raw["health"]);
@@ -429,8 +465,9 @@ export const toAudit = (raw: Json, project: ProjectRef, analyzedAt: string): Aud
   const root = project.root;
   const findings = sortFindings([
     ...checkFindings(root, record(raw["dead_code"])),
+    ...checkFindings(root, record(raw["architecture"])),
     ...cloneFindings(root, record(raw["duplication"])),
-    ...complexityFindings(root, record(raw["complexity"])),
+    ...complexityFindings(root, record(raw["complexity"] ?? raw["health"])),
   ]);
   const introducedFirst = [...findings].sort(
     (left, right) => Number(right.introduced === true) - Number(left.introduced === true),

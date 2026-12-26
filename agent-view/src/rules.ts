@@ -16,6 +16,11 @@ const CHECK_RULES: Record<string, RuleInfo> = {
   unused_files: { rule: "unused-file", title: "Unused file", category: "dead-code" },
   unused_exports: { rule: "unused-export", title: "Unused export", category: "dead-code" },
   unused_types: { rule: "unused-type", title: "Unused type", category: "dead-code" },
+  unused_namespace_members: {
+    rule: "unused-namespace-member",
+    title: "Unused namespace member",
+    category: "dead-code",
+  },
   unused_enum_members: {
     rule: "unused-enum-member",
     title: "Unused enum member",
@@ -54,6 +59,11 @@ const CHECK_RULES: Record<string, RuleInfo> = {
   unlisted_dependencies: {
     rule: "unlisted-dependency",
     title: "Unlisted dependency",
+    category: "dependencies",
+  },
+  unlisted_binaries: {
+    rule: "unlisted-binary",
+    title: "Unlisted binary",
     category: "dependencies",
   },
   unresolved_imports: {
@@ -154,6 +164,26 @@ const CHECK_RULES: Record<string, RuleInfo> = {
     title: "Unused component prop",
     category: "frameworks",
   },
+  absent_component_props: {
+    rule: "absent-component-prop",
+    title: "Absent component prop",
+    category: "frameworks",
+  },
+  unused_effect_layers: {
+    rule: "unused-effect-layer",
+    title: "Unused Effect layer",
+    category: "frameworks",
+  },
+  unused_tagged_errors: {
+    rule: "unused-tagged-error",
+    title: "Unused tagged error",
+    category: "frameworks",
+  },
+  unproduced_catch_tags: {
+    rule: "unproduced-catch-tag",
+    title: "Unproduced catch tag",
+    category: "frameworks",
+  },
   unused_component_emits: {
     rule: "unused-component-emit",
     title: "Unused component emit",
@@ -213,15 +243,23 @@ const singular = (word: string): string => {
   return word.endsWith("s") ? word.slice(0, -1) : word;
 };
 
+const titled = (rule: string): RuleInfo => {
+  const title = rule.replace(/-/g, " ");
+  return { rule, title: title.charAt(0).toUpperCase() + title.slice(1), category: "hygiene" };
+};
+
+const RULES_BY_ID = new Map(Object.values(CHECK_RULES).map((info) => [info.rule, info]));
+
+/** Returns the rule of a Fallow 4 finding row, derived when this table does not know the id. */
+export const ruleForId = (rule: string): RuleInfo => RULES_BY_ID.get(rule) ?? titled(rule);
+
 /** Returns the rule of a `check` array key, derived when fallow added a key this table does not know. */
 export const ruleForKey = (key: string): RuleInfo => {
   const known = CHECK_RULES[key];
   if (known !== undefined) return known;
   const words = key.split("_").filter((word) => word.length > 0);
   const last = words.pop() ?? key;
-  const rule = [...words, singular(last)].join("-");
-  const title = rule.replace(/-/g, " ");
-  return { rule, title: title.charAt(0).toUpperCase() + title.slice(1), category: "hygiene" };
+  return titled([...words, singular(last)].join("-"));
 };
 
 export const DUPLICATION_RULE: RuleInfo = {
@@ -230,18 +268,18 @@ export const DUPLICATION_RULE: RuleInfo = {
   category: "duplication",
 };
 
-/** Maps the `exceeded` field of a health finding to its rule. */
+/** Maps the rule id (Fallow 4) or the `exceeded` field (Fallow 3) of a health finding to its rule. */
 export const complexityRule = (exceeded: string): RuleInfo => {
-  if (exceeded === "crap")
+  if (exceeded === "crap" || exceeded === "high-crap-score")
     return { rule: "high-crap-score", title: "High CRAP score", category: "complexity" };
-  if (exceeded === "cyclomatic") {
+  if (exceeded === "cyclomatic" || exceeded === "high-cyclomatic-complexity") {
     return {
       rule: "high-cyclomatic-complexity",
       title: "High cyclomatic complexity",
       category: "complexity",
     };
   }
-  if (exceeded === "cognitive") {
+  if (exceeded === "cognitive" || exceeded === "high-cognitive-complexity") {
     return {
       rule: "high-cognitive-complexity",
       title: "High cognitive complexity",

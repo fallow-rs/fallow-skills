@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 
 - The marketplace lists a second plugin for Claude Code: `fallow-mod`. After a `Read`, `Edit` or `Write` of a source file, the mod adds the output of `fallow inspect --file <path> --cloud --format compact` to the tool result. The status line shows a summary of that output. The mod loads in Claude Code 2.1.312 and later. Codex does not list the plugin, so the commit gate of `fallow` stays in use there.
 
+- The Fallow app has an Impact view. Ask "Show my fallow impact." to see the findings in the latest full scan, the change since the scan before it, and the findings cleared. The view reads the local history and runs no analysis.
+
 ### Changed
 
 - The Codex marketplace manifest now names the same commit gate that Codex discovers by default. Use `/hooks` to review and trust it.
@@ -16,6 +18,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- The Fallow app works with Fallow 4. The dashboard, the thread tab and the config editor stopped with an error, because Fallow 4 removed `fallow --score` and `fallow config-schema`. A branch audit showed its verdict but no findings, because Fallow 4 reports findings in a new format.
+- **Audit again** works after a restart of the app server. It asked for the project before.
 - The skills in the Claude directory bundle no longer install or download a program. When `fallow` or `cargo-fallow` is missing, they refer the user to the install section of the README, which names one exact release of each tool. The marketplace plugin does not change.
 - The Claude directory bundle no longer links to CLI reference pages on GitHub. Those pages now name the `fallow` command that prints the reference, or hold the full text. The bundle README no longer gives the install command of the marketplace plugin.
 - The plugin commit gate audits more forms of a git commit or push. It reads `git` in any letter case (`GIT commit`), with the `.exe` suffix of Git for Windows (`git.exe push`) and as the last part of a path (`/usr/bin/git commit`).

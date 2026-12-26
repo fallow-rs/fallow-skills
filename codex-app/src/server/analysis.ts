@@ -3,6 +3,7 @@ import type { AuditResult, FallowProblem, Finding, ProjectRef, Report } from "..
 import { ignoredBase, runFallow, type RunResult, type SandboxState } from "./fallow-cli.ts";
 import { BASE_REF_PATTERN } from "./state.ts";
 import { allFindings, toAudit, toReport } from "../../../agent-view/src/normalize.ts";
+import { record, type Json } from "../../../agent-view/src/json.ts";
 import type { AppSettings } from "./state.ts";
 
 interface AnalyzeRequest {
@@ -37,6 +38,8 @@ interface AnalyzerMethods {
   audit: (request: Omit<AnalyzeRequest, "scope" | "force">) => Promise<AuditOutcome>;
   latest: (root?: string) => CacheEntry | null;
   hasSeen: (root: string) => boolean;
+  /** Marks a root that a tool call resolved, so the app can name it in its next call. */
+  see: (root: string) => void;
 }
 
 const unexpected = (error: unknown): FallowProblem => ({
@@ -108,17 +111,33 @@ const analysisOptions = (
   };
 };
 
-const analysisArgs = (
+/** The flags that select the scope of a run. The combined run and the score run share them. */
+const scopeArgs = (
   request: AnalyzeRequest,
   production: boolean,
   base: string | null,
 ): string[] => {
-  const args = ["--score", "--format", "json", "--quiet"];
+  const args = ["--format", "json", "--quiet"];
   if (production) args.push("--production");
   if (base !== null) args.push("--changed-since", base);
   if (request.extraArgs !== undefined) args.push(...request.extraArgs);
   return args;
 };
+
+/**
+ * Fallow 4 prints the health score only from `fallow health`. Fallow 3 accepts the same command, so
+ * the app needs no version check. `--hotspots` keeps the hotspot penalty in the score.
+ */
+const SCORE_COMMAND = ["health", "--score", "--hotspots"];
+
+/** Adds the score to a combined report. Without a score run, the report shows no score. */
+const withScore = (combined: Json, score: RunResult): Json =>
+  score.ok
+    ? {
+        ...combined,
+        health: { ...record(combined["health"]), health_score: score.json["health_score"] },
+      }
+    : combined;
 
 const completedReport = (
   run: AnalysisRun,
@@ -143,7 +162,7 @@ const completedReport = (
 export const createAnalyzer = (): AnalyzerMethods => {
   const cache = new Map<string, CacheEntry>();
   const running = new Map<string, Promise<Analysis>>();
-  /** Every root that a tool call resolved and analyzed in this process. */
+  /** Every root that a tool call resolved in this process. */
   const seen = new Set<string>();
 
   const remember = (entry: CacheEntry): void => {
@@ -199,14 +218,17 @@ export const createAnalyzer = (): AnalyzerMethods => {
     try {
       const analyzedAt = new Date(run.startedAt).toISOString();
       const { project, settings } = run.request;
-      const result = await runFallow({
+      const shared = {
         root: project.root,
-        args: run.args,
         source: settings.source,
         sandbox: settings.sandbox ? run.request.sandbox : null,
-      });
+      };
+      const [result, score] = await Promise.all([
+        runFallow({ ...shared, args: run.args }),
+        runFallow({ ...shared, args: [...SCORE_COMMAND, ...run.args] }),
+      ]);
       if (!result.ok) return result;
-      return finishAnalysis(run, result, analyzedAt);
+      return finishAnalysis(run, { ...result, json: withScore(result.json, score) }, analyzedAt);
     } catch (error) {
       return { ok: false, problem: unexpected(error) };
     }
@@ -232,7 +254,7 @@ export const createAnalyzer = (): AnalyzerMethods => {
     const cacheable = request.extraArgs === undefined;
     const reused = reusableAnalysis(request, key, cacheable);
     if (reused !== null) return reused;
-    const args = analysisArgs(request, production, base);
+    const args = scopeArgs(request, production, base);
     const work = runAnalysis({ request, scope, base, args, key, cacheable, startedAt: Date.now() });
     if (!cacheable) return work;
     return trackAnalysis(key, work);
@@ -247,6 +269,7 @@ export const createAnalyzer = (): AnalyzerMethods => {
 
   const audit = async (request: Omit<AnalyzeRequest, "scope" | "force">): Promise<AuditOutcome> => {
     const { project, settings } = request;
+    seen.add(project.root);
     const base = request.base ?? (settings.baseRef.length > 0 ? settings.baseRef : null);
     const args = ["audit", "--format", "json", "--quiet"];
     if (base !== null) args.push("--base", base);
@@ -286,7 +309,13 @@ export const createAnalyzer = (): AnalyzerMethods => {
     );
   };
 
-  return { analyze, audit, latest, hasSeen: (root: string): boolean => seen.has(root) };
+  return {
+    analyze,
+    audit,
+    latest,
+    hasSeen: (root: string): boolean => seen.has(root),
+    see: (root: string): void => void seen.add(root),
+  };
 };
 
 export type Analyzer = ReturnType<typeof createAnalyzer>;

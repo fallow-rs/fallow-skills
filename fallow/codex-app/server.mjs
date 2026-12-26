@@ -36799,6 +36799,11 @@ var CHECK_RULES = {
   unused_files: { rule: "unused-file", title: "Unused file", category: "dead-code" },
   unused_exports: { rule: "unused-export", title: "Unused export", category: "dead-code" },
   unused_types: { rule: "unused-type", title: "Unused type", category: "dead-code" },
+  unused_namespace_members: {
+    rule: "unused-namespace-member",
+    title: "Unused namespace member",
+    category: "dead-code"
+  },
   unused_enum_members: {
     rule: "unused-enum-member",
     title: "Unused enum member",
@@ -36837,6 +36842,11 @@ var CHECK_RULES = {
   unlisted_dependencies: {
     rule: "unlisted-dependency",
     title: "Unlisted dependency",
+    category: "dependencies"
+  },
+  unlisted_binaries: {
+    rule: "unlisted-binary",
+    title: "Unlisted binary",
     category: "dependencies"
   },
   unresolved_imports: {
@@ -36937,6 +36947,26 @@ var CHECK_RULES = {
     title: "Unused component prop",
     category: "frameworks"
   },
+  absent_component_props: {
+    rule: "absent-component-prop",
+    title: "Absent component prop",
+    category: "frameworks"
+  },
+  unused_effect_layers: {
+    rule: "unused-effect-layer",
+    title: "Unused Effect layer",
+    category: "frameworks"
+  },
+  unused_tagged_errors: {
+    rule: "unused-tagged-error",
+    title: "Unused tagged error",
+    category: "frameworks"
+  },
+  unproduced_catch_tags: {
+    rule: "unproduced-catch-tag",
+    title: "Unproduced catch tag",
+    category: "frameworks"
+  },
   unused_component_emits: {
     rule: "unused-component-emit",
     title: "Unused component emit",
@@ -36994,14 +37024,18 @@ var singular = (word) => {
   if (word.endsWith("ses")) return word.slice(0, -2);
   return word.endsWith("s") ? word.slice(0, -1) : word;
 };
+var titled = (rule) => {
+  const title = rule.replace(/-/g, " ");
+  return { rule, title: title.charAt(0).toUpperCase() + title.slice(1), category: "hygiene" };
+};
+var RULES_BY_ID = new Map(Object.values(CHECK_RULES).map((info) => [info.rule, info]));
+var ruleForId = (rule) => RULES_BY_ID.get(rule) ?? titled(rule);
 var ruleForKey = (key) => {
   const known = CHECK_RULES[key];
   if (known !== void 0) return known;
   const words = key.split("_").filter((word) => word.length > 0);
   const last = words.pop() ?? key;
-  const rule = [...words, singular(last)].join("-");
-  const title = rule.replace(/-/g, " ");
-  return { rule, title: title.charAt(0).toUpperCase() + title.slice(1), category: "hygiene" };
+  return titled([...words, singular(last)].join("-"));
 };
 var DUPLICATION_RULE = {
   rule: "code-duplication",
@@ -37009,16 +37043,16 @@ var DUPLICATION_RULE = {
   category: "duplication"
 };
 var complexityRule = (exceeded) => {
-  if (exceeded === "crap")
+  if (exceeded === "crap" || exceeded === "high-crap-score")
     return { rule: "high-crap-score", title: "High CRAP score", category: "complexity" };
-  if (exceeded === "cyclomatic") {
+  if (exceeded === "cyclomatic" || exceeded === "high-cyclomatic-complexity") {
     return {
       rule: "high-cyclomatic-complexity",
       title: "High cyclomatic complexity",
       category: "complexity"
     };
   }
-  if (exceeded === "cognitive") {
+  if (exceeded === "cognitive" || exceeded === "high-cognitive-complexity") {
     return {
       rule: "high-cognitive-complexity",
       title: "High cognitive complexity",
@@ -37105,49 +37139,73 @@ var verifyFor = (rule, path, symbol2) => {
   return `fallow inspect --file ${quote(path)}`;
 };
 var relatedFiles = (root, item) => array2(item["files"]).map((file2) => string4(file2)).filter((file2) => file2 !== null).map((file2) => ({ path: repoPath(root, file2), startLine: 0, endLine: 0 }));
-var checkFindings = (root, section) => Object.entries(section).flatMap(([key, value]) => {
-  if (!Array.isArray(value) || key === "workspace_diagnostics") return [];
-  const info = ruleForKey(key);
-  return value.filter(isRecord).flatMap((item) => {
-    const rawPath = pathOf(item);
-    if (rawPath === null) return [];
-    const path = repoPath(root, rawPath);
-    const symbol2 = symbolOf(item);
-    const line = number4(item["line"]) ?? number4(firstImporter(item)["line"]);
-    const id = string4(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${symbol2 ?? ""}`;
-    return [
-      {
-        id,
-        rule: info.rule,
-        title: info.title,
-        category: info.category,
-        level: toLevel(item["effective_severity"] ?? "error"),
-        message: messageFor(info, item, symbol2),
-        path,
-        line,
-        symbol: symbol2,
-        introduced: boolean4(item["introduced"]),
-        verify: verifyFor(info.rule, path, symbol2),
-        actions: toActions(item["actions"]),
-        related: relatedFiles(root, item)
-      }
-    ];
+var checkFinding = (root, info, item) => {
+  const rawPath = pathOf(item);
+  if (rawPath === null) return [];
+  const path = repoPath(root, rawPath);
+  const symbol2 = symbolOf(item);
+  const line = number4(item["line"]) ?? number4(firstImporter(item)["line"]);
+  const id = string4(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${symbol2 ?? ""}`;
+  return [
+    {
+      id,
+      rule: info.rule,
+      title: info.title,
+      category: info.category,
+      level: toLevel(item["effective_severity"] ?? "error"),
+      message: messageFor(info, item, symbol2),
+      path,
+      line,
+      symbol: symbol2,
+      introduced: boolean4(item["introduced"]),
+      verify: verifyFor(info.rule, path, symbol2),
+      actions: toActions(item["actions"]),
+      related: relatedFiles(root, item)
+    }
+  ];
+};
+var reportRows = (section) => {
+  const rows = section["findings"];
+  return Array.isArray(rows) ? rows.filter(isRecord).filter((row) => isRecord(row["details"])) : null;
+};
+var rowItem = (row) => {
+  const details = record2(row["details"]);
+  const location5 = record2(row["location"]);
+  return {
+    ...details,
+    path: details["path"] ?? location5["path"],
+    line: details["line"] ?? location5["line"],
+    finding_id: row["finding_id"],
+    actions: row["actions"],
+    effective_severity: row["severity"] ?? details["effective_severity"],
+    introduced: row["introduced"] ?? details["introduced"]
+  };
+};
+var checkFindings = (root, section) => {
+  const rows = reportRows(section);
+  if (rows !== null) {
+    return rows.flatMap((row) => checkFinding(root, ruleForId(string4(row["rule"]) ?? "finding"), rowItem(row)));
+  }
+  return Object.entries(section).flatMap(([key, value]) => {
+    if (!Array.isArray(value) || key === "workspace_diagnostics") return [];
+    const info = ruleForKey(key);
+    return value.filter(isRecord).flatMap((item) => checkFinding(root, info, item));
   });
-});
-var complexityFindings = (root, section) => array2(section["findings"]).filter(isRecord).flatMap((item) => {
+};
+var complexityFindings = (root, section) => array2(section["findings"]).filter(isRecord).map((row) => isRecord(row["details"]) ? { ...rowItem(row), rule: row["rule"] } : row).flatMap((item) => {
   const rawPath = string4(item["path"]);
   if (rawPath === null) return [];
   const path = repoPath(root, rawPath);
   const name = clean(string4(item["name"]) ?? "<anonymous>", 160);
   const line = number4(item["line"]);
-  const info = complexityRule(string4(item["exceeded"]) ?? "");
+  const info = complexityRule(string4(item["rule"]) ?? string4(item["exceeded"]) ?? "");
   const parts = [
     `cyclomatic ${number4(item["cyclomatic"]) ?? "?"}`,
     `cognitive ${number4(item["cognitive"]) ?? "?"}`
   ];
   const crap = number4(item["crap"]);
   if (crap !== null) parts.push(`CRAP ${crap}`);
-  const id = `complexity:${path}:${line ?? 0}:${name}`;
+  const id = item["rule"] === void 0 ? `complexity:${path}:${line ?? 0}:${name}` : string4(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${name}`;
   return [
     {
       id,
@@ -37278,7 +37336,8 @@ var countFindings = (findings) => {
   return { total: findings.length, byLevel, byCategory };
 };
 var allFindings = (root, raw) => sortFindings([
-  ...checkFindings(root, record2(raw["check"])),
+  ...checkFindings(root, record2(raw["dead_code"] ?? raw["check"])),
+  ...checkFindings(root, record2(raw["architecture"])),
   ...cloneFindings(root, record2(raw["duplication"] ?? raw["dupes"])),
   ...complexityFindings(root, record2(raw["health"]))
 ]);
@@ -37310,8 +37369,9 @@ var toAudit = (raw, project, analyzedAt) => {
   const root = project.root;
   const findings = sortFindings([
     ...checkFindings(root, record2(raw["dead_code"])),
+    ...checkFindings(root, record2(raw["architecture"])),
     ...cloneFindings(root, record2(raw["duplication"])),
-    ...complexityFindings(root, record2(raw["complexity"]))
+    ...complexityFindings(root, record2(raw["complexity"] ?? raw["health"]))
   ]);
   const introducedFirst = [...findings].sort(
     (left, right) => Number(right.introduced === true) - Number(left.introduced === true)
@@ -37369,13 +37429,18 @@ var analysisOptions = (request) => {
     base: analysisBase(request, scope)
   };
 };
-var analysisArgs = (request, production, base) => {
-  const args = ["--score", "--format", "json", "--quiet"];
+var scopeArgs = (request, production, base) => {
+  const args = ["--format", "json", "--quiet"];
   if (production) args.push("--production");
   if (base !== null) args.push("--changed-since", base);
   if (request.extraArgs !== void 0) args.push(...request.extraArgs);
   return args;
 };
+var SCORE_COMMAND = ["health", "--score", "--hotspots"];
+var withScore = (combined, score) => score.ok ? {
+  ...combined,
+  health: { ...record2(combined["health"]), health_score: score.json["health_score"] }
+} : combined;
 var completedReport = (run2, result, fellBack, analyzedAt) => ({
   ...toReport(result.json, {
     project: run2.request.project,
@@ -37428,14 +37493,17 @@ var createAnalyzer = () => {
     try {
       const analyzedAt = new Date(run2.startedAt).toISOString();
       const { project, settings } = run2.request;
-      const result = await runFallow({
+      const shared = {
         root: project.root,
-        args: run2.args,
         source: settings.source,
         sandbox: settings.sandbox ? run2.request.sandbox : null
-      });
+      };
+      const [result, score] = await Promise.all([
+        runFallow({ ...shared, args: run2.args }),
+        runFallow({ ...shared, args: [...SCORE_COMMAND, ...run2.args] })
+      ]);
       if (!result.ok) return result;
-      return finishAnalysis(run2, result, analyzedAt);
+      return finishAnalysis(run2, { ...result, json: withScore(result.json, score) }, analyzedAt);
     } catch (error62) {
       return { ok: false, problem: unexpected(error62) };
     }
@@ -37453,7 +37521,7 @@ var createAnalyzer = () => {
     const cacheable = request.extraArgs === void 0;
     const reused = reusableAnalysis(request, key, cacheable);
     if (reused !== null) return reused;
-    const args = analysisArgs(request, production, base);
+    const args = scopeArgs(request, production, base);
     const work = runAnalysis({ request, scope, base, args, key, cacheable, startedAt: Date.now() });
     if (!cacheable) return work;
     return trackAnalysis(key, work);
@@ -37466,6 +37534,7 @@ var createAnalyzer = () => {
   };
   const audit = async (request) => {
     const { project, settings } = request;
+    seen.add(project.root);
     const base = request.base ?? (settings.baseRef.length > 0 ? settings.baseRef : null);
     const args = ["audit", "--format", "json", "--quiet"];
     if (base !== null) args.push("--base", base);
@@ -37499,7 +37568,13 @@ var createAnalyzer = () => {
     const entries = [...cache.values()].reverse();
     return entries.find((entry) => root === void 0 || entry.report.project.root === root) ?? null;
   };
-  return { analyze, audit, latest, hasSeen: (root) => seen.has(root) };
+  return {
+    analyze,
+    audit,
+    latest,
+    hasSeen: (root) => seen.has(root),
+    see: (root) => void seen.add(root)
+  };
 };
 
 // src/server/app-tools.ts
@@ -38878,6 +38953,55 @@ var createProductionLoader = (run2, options = {}) => {
   };
 };
 
+// ../agent-view/src/impact.ts
+var IMPACT_ENABLE_COMMAND = "fallow project impact enable";
+var toTotals = (value) => {
+  if (!isRecord(value)) return null;
+  const total = number4(value["total_findings"]) ?? number4(value["total_issues"]);
+  if (total === null) return null;
+  return {
+    total,
+    deadCode: number4(value["dead_code"]) ?? 0,
+    complexity: number4(value["complexity"]) ?? 0,
+    duplication: number4(value["duplication"]) ?? 0
+  };
+};
+var toImpact = (raw, project) => ({
+  project,
+  enabled: boolean4(raw["enabled"]) ?? false,
+  since: string4(raw["first_recorded"]),
+  latest: toTotals(raw["project_surfacing"]),
+  change: number4(record2(raw["project_trend"])["total_delta"]),
+  cleared: number4(raw["resolved_total"]) ?? 0,
+  contained: number4(raw["containment_count"]) ?? 0
+});
+var changeLabel = (change) => {
+  if (change === 0) return "Same as previous scan";
+  return change < 0 ? "Fewer than previous scan" : "More than previous scan";
+};
+var impactSummary = (impact) => ({
+  project: impact.project,
+  enabled: impact.enabled,
+  trackedSince: impact.since,
+  findingsInLatestFullScan: impact.latest,
+  changeSincePreviousFullScan: impact.change,
+  findingsCleared: impact.cleared,
+  commitsBlockedThenCleared: impact.contained,
+  ...impact.enabled ? {} : {
+    enable: IMPACT_ENABLE_COMMAND,
+    guidance: "Impact is off. Tell the user the enable command. Do not run it without their approval."
+  }
+});
+var latestText = (impact) => impact.latest === null ? "No full-project scan is recorded yet." : `${impact.latest.total} findings in the latest full scan.`;
+var changeText = (change) => change === null ? [] : [change === 0 ? "Same as the previous scan." : `${Math.abs(change)} ${changeLabel(change).toLowerCase()}.`];
+var impactText = (impact) => [
+  `Fallow Impact for ${impact.project.name}.`,
+  ...impact.enabled ? [] : [`Tracking is off. The user can turn it on with \`${IMPACT_ENABLE_COMMAND}\`.`],
+  latestText(impact),
+  ...changeText(impact.change),
+  `${impact.cleared} findings cleared while tracking.`
+].join(" ");
+
 // ../agent-view/src/summary.ts
 var location2 = (finding) => finding.line === null ? finding.path : `${finding.path}:${finding.line}`;
 var compactFinding = (finding) => ({
@@ -39104,6 +39228,24 @@ var openAudit = async (context, extra, options) => {
     auditText(outcome.audit, limit)
   );
 };
+var openImpact = async (context, extra, options) => {
+  const resolved = await resolveCallProject(context, extra, options.root, options.trusted);
+  if (resolved === null)
+    return pickerResult(context, "Fallow does not know which project to read Impact for yet.");
+  const { project } = resolved;
+  context.analyzer.see(project.root);
+  const settings = await context.store.settings();
+  const result = await runFallow({
+    root: project.root,
+    args: ["project", "impact", "--format", "json", "--quiet"],
+    source: settings.source,
+    sandbox: settings.sandbox ? sandboxFor(extra.mcpReq._meta) : null,
+    timeoutMs: 3e4
+  });
+  if (!result.ok) return problemResult(result.problem, project);
+  const impact = toImpact(result.json, project);
+  return viewResult({ view: "impact", impact }, impactSummary(impact), impactText(impact));
+};
 var findFinding = async (context, extra, id, root) => {
   const resolved = await resolveCallProject(context, extra, root, false);
   if (resolved === null) return null;
@@ -39237,6 +39379,20 @@ var registerTools = (context) => {
       _meta: uiMeta(context, { visibility: ["model"] })
     },
     async ({ path, base }, extra) => openAudit(context, extra, { root: path, base, trusted: sandboxFromMeta(extra.mcpReq._meta) !== null })
+  );
+  server2.registerTool(
+    "fallow_impact",
+    {
+      title: "Fallow Impact",
+      description: "Show the local Fallow Impact history of the project: findings in the latest full scan, the change since the scan before it, and the findings cleared while tracking. Use it when the user asks for their Fallow impact, progress or trend. It reads stored history and runs no analysis.",
+      inputSchema: external_exports.object({ path: PATH_ARGUMENT }),
+      annotations: READ_ONLY,
+      _meta: uiMeta(context, { visibility: ["model"] })
+    },
+    async ({ path }, extra) => openImpact(context, extra, {
+      root: path,
+      trusted: sandboxFromMeta(extra.mcpReq._meta) !== null
+    })
   );
   app.registerTool(
     "fallow_show_finding",
@@ -39395,6 +39551,16 @@ var registerAppTools = (context) => {
     async ({ root, base }, extra) => root === void 0 || await isKnownRoot(context, root) ? openAudit(context, extra, { root, base }) : pickerResult(context, "Choose the project again to audit it.")
   );
   app.registerTool(
+    "fallow_app_impact",
+    {
+      title: "Read Impact again",
+      inputSchema: external_exports.object({ root: external_exports.string() }),
+      annotations: READ_ONLY,
+      _meta: uiMeta(context, { visibility: ["app"] })
+    },
+    async ({ root }, extra) => await isKnownRoot(context, root) ? openImpact(context, extra, { root }) : pickerResult(context, "Choose the project again to read its Impact.")
+  );
+  app.registerTool(
     "fallow_app_locate",
     {
       title: "Locate a file",
@@ -39500,13 +39666,9 @@ var registerAppTools = (context) => {
       const opened = resourcePathFromMeta(extra.mcpReq._meta);
       const root = opened === null ? process.cwd() : dirname4(opened);
       const settings = await context.store.settings();
-      const result = await runFallow({
-        root,
-        args: ["config-schema"],
-        source: settings.source,
-        sandbox: null,
-        timeoutMs: 3e4
-      });
+      const readSchema = (args) => runFallow({ root, args, source: settings.source, sandbox: null, timeoutMs: 3e4 });
+      const current = await readSchema(["schema", "config"]);
+      const result = current.ok ? current : await readSchema(["config-schema"]);
       if (!result.ok) return dataResult({ rules: [], error: result.problem.detail });
       const definitions = record2(result.json["$defs"] ?? result.json["definitions"]);
       const ruleProperties = record2(record2(definitions["RulesConfig"])["properties"]);
@@ -40285,7 +40447,7 @@ var server = new McpServer(
       // Codex then sends the sandbox state and the working directory of the thread on model tool calls.
       experimental: { "codex/sandbox-state-meta": {} }
     },
-    instructions: "Fallow analyzes TypeScript and JavaScript projects for dead code, unused dependencies, duplication, complexity and architecture problems. Use fallow_analyze for code health questions, fallow_audit before a commit or pull request, and fallow_plan_cleanup when the user wants to clean up. Verify a finding with its verify command before you delete code."
+    instructions: "Fallow analyzes TypeScript and JavaScript projects for dead code, unused dependencies, duplication, complexity and architecture problems. Use fallow_analyze for code health questions, fallow_audit before a commit or pull request, fallow_impact when the user asks for their Fallow impact, and fallow_plan_cleanup when the user wants to clean up. Verify a finding with its verify command before you delete code."
   }
 );
 registerFallowApp(server, createStateStore(), html);

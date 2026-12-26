@@ -321,9 +321,16 @@ jobs:
             exit 1
           }
 
-      - name: Test the Fallow app
+      - name: Test the Fallow app with the oldest supported fallow
         working-directory: codex-app
         run: npm test
+
+      # Users run the current release. Its flags and its JSON differ from those of the oldest one.
+      - name: Test the Fallow app with the fallow release in source-lock.json
+        working-directory: codex-app
+        run: |
+          npm install --global --ignore-scripts "fallow@$(node -p 'require("../source-lock.json").fallowVersion')"
+          npm test
 
       # The release attaches this bundle for people who install the app in Claude Desktop by hand.
       - name: Build and validate the Claude Desktop extension

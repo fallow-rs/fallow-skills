@@ -1,0 +1,658 @@
+{
+ "kind": "combined",
+ "protocol_version": 1,
+ "version": "4.0.1",
+ "elapsed_ms": 36,
+ "dead_code": {
+  "schema_version": 1,
+  "version": "4.0.1",
+  "elapsed_ms": 5,
+  "total_findings": 7,
+  "summary": {
+   "total_findings": 7,
+   "unused_files": 1,
+   "unused_exports": 3,
+   "unused_types": 1,
+   "private_type_leaks": 0,
+   "deprecated_exports_in_use": 0,
+   "unused_dependencies": 1,
+   "unused_enum_members": 0,
+   "unused_class_members": 0,
+   "unused_namespace_members": 0,
+   "unused_store_members": 0,
+   "unprovided_injects": 0,
+   "unrendered_components": 0,
+   "unused_component_props": 0,
+   "absent_component_props": 0,
+   "unused_component_emits": 0,
+   "unused_component_inputs": 0,
+   "unused_component_outputs": 0,
+   "unused_svelte_events": 0,
+   "unused_effect_layers": 0,
+   "unused_tagged_errors": 0,
+   "unproduced_catch_tags": 0,
+   "unused_server_actions": 0,
+   "unused_load_data_keys": 0,
+   "unresolved_imports": 0,
+   "unlisted_dependencies": 1,
+   "unlisted_binaries": 0,
+   "duplicate_exports": 0,
+   "duplicate_export_aliases": 0,
+   "type_only_dependencies": 0,
+   "test_only_dependencies": 0,
+   "dev_dependencies_in_production": 0,
+   "stale_suppressions": 0,
+   "unused_catalog_entries": 0,
+   "empty_catalog_groups": 0,
+   "unresolved_catalog_references": 0,
+   "unused_dependency_overrides": 0,
+   "misconfigured_dependency_overrides": 0,
+   "invalid_client_exports": 0,
+   "mixed_client_server_barrels": 0,
+   "misplaced_directives": 0,
+   "route_collisions": 0,
+   "dynamic_segment_name_conflicts": 0,
+   "by_rule": {
+    "unlisted-dependency": 1,
+    "unused-dependency": 1,
+    "unused-export": 3,
+    "unused-file": 1,
+    "unused-type": 1
+   }
+  },
+  "findings": [
+   {
+    "rule": "unused-file",
+    "finding_id": "dc1:unused-file:1e14e35000b4e376",
+    "severity": "error",
+    "location": {
+     "path": "src/utils/legacy-currency.ts"
+    },
+    "actions": [
+     {
+      "type": "delete-file",
+      "auto_fixable": false,
+      "description": "Delete this file",
+      "note": "File deletion may remove runtime functionality not visible to static analysis"
+     }
+    ],
+    "details": {
+     "path": "src/utils/legacy-currency.ts",
+     "effective_severity": "error"
+    }
+   },
+   {
+    "rule": "unused-export",
+    "finding_id": "dc1:unused-export:b650995c7b5b87c1",
+    "severity": "error",
+    "location": {
+     "path": "src/lib/format.ts",
+     "line": 3,
+     "col": 13
+    },
+    "actions": [
+     {
+      "type": "remove-export",
+      "auto_fixable": true,
+      "description": "Remove the unused export from the public API"
+     }
+    ],
+    "details": {
+     "path": "src/lib/format.ts",
+     "export_name": "formatPercent",
+     "is_type_only": false,
+     "line": 3,
+     "col": 13,
+     "span_start": 103,
+     "is_re_export": false,
+     "effective_severity": "error"
+    }
+   },
+   {
+    "rule": "unused-export",
+    "finding_id": "dc1:unused-export:cb34b981f67f3b70",
+    "severity": "error",
+    "location": {
+     "path": "src/lib/index.ts",
+     "line": 1,
+     "col": 22
+    },
+    "actions": [
+     {
+      "type": "remove-export",
+      "auto_fixable": true,
+      "description": "Remove the unused export from the public API",
+      "note": "This finding originates from a re-export; verify it is not part of your public API before removing"
+     }
+    ],
+    "details": {
+     "path": "src/lib/index.ts",
+     "export_name": "formatPercent",
+     "is_type_only": false,
+     "line": 1,
+     "col": 22,
+     "span_start": 22,
+     "is_re_export": true,
+     "effective_severity": "error"
+    }
+   },
+   {
+    "rule": "unused-export",
+    "finding_id": "dc1:unused-export:630da59b6364a81e",
+    "severity": "error",
+    "location": {
+     "path": "src/services/orders.ts",
+     "line": 18,
+     "col": 13
+    },
+    "actions": [
+     {
+      "type": "remove-export",
+      "auto_fixable": true,
+      "description": "Remove the unused export from the public API"
+     }
+    ],
+    "details": {
+     "path": "src/services/orders.ts",
+     "export_name": "cancelOrder",
+     "is_type_only": false,
+     "line": 18,
+     "col": 13,
+     "span_start": 329,
+     "is_re_export": false,
+     "effective_severity": "error"
+    }
+   },
+   {
+    "rule": "unused-type",
+    "finding_id": "dc1:unused-type:c0b2e05ddf906fb4",
+    "severity": "error",
+    "location": {
+     "path": "src/services/customers.ts",
+     "line": 1,
+     "col": 17
+    },
+    "actions": [
+     {
+      "type": "remove-export",
+      "auto_fixable": true,
+      "description": "Remove the `export` (or `export type`) keyword from the type declaration"
+     }
+    ],
+    "details": {
+     "path": "src/services/customers.ts",
+     "export_name": "Customer",
+     "is_type_only": true,
+     "line": 1,
+     "col": 17,
+     "span_start": 17,
+     "is_re_export": false,
+     "effective_severity": "error"
+    }
+   },
+   {
+    "rule": "unused-dependency",
+    "finding_id": "dc1:unused-dependency:555cb7b0d3c45f44",
+    "severity": "error",
+    "location": {
+     "path": "package.json",
+     "line": 14
+    },
+    "actions": [
+     {
+      "type": "remove-dependency",
+      "auto_fixable": false,
+      "description": "Remove from dependencies in package.json",
+      "note": "Peer-dependency evidence is incomplete: installed package manifests for this package root are missing or unreadable, so a used package may still require this dependency as a peer. Install dependencies and re-run to verify peer relationships, or confirm and remove it by hand."
+     }
+    ],
+    "details": {
+     "package_name": "left-pad",
+     "location": "dependencies",
+     "path": "package.json",
+     "line": 14,
+     "effective_severity": "error",
+     "reachability_caveats": [
+      "incomplete-peer-dependencies"
+     ]
+    }
+   },
+   {
+    "rule": "unlisted-dependency",
+    "finding_id": "dc1:unlisted-dependency:5d17ace769a59ccf",
+    "severity": "error",
+    "location": {
+     "path": "src/services/orders.ts",
+     "line": 1,
+     "col": 9
+    },
+    "actions": [
+     {
+      "type": "install-dependency",
+      "auto_fixable": false,
+      "description": "Add this package to dependencies in package.json",
+      "note": "Verify this package should be a direct dependency before adding"
+     }
+    ],
+    "details": {
+     "package_name": "uuid",
+     "imported_from": [
+      {
+       "path": "src/services/orders.ts",
+       "line": 1,
+       "col": 9
+      }
+     ],
+     "effective_severity": "error"
+    }
+   }
+  ]
+ },
+ "architecture": {
+  "schema_version": 1,
+  "total_findings": 0,
+  "summary": {
+   "circular_dependencies": 0,
+   "re_export_cycles": 0,
+   "package_cycles": 0,
+   "boundary_violations": 0,
+   "boundary_coverage_violations": 0,
+   "boundary_call_violations": 0,
+   "policy_violations": 0,
+   "total_findings": 0,
+   "by_rule": {}
+  },
+  "findings": []
+ },
+ "duplication": {
+  "schema_version": 1,
+  "stats": {
+   "total_files": 8,
+   "files_with_clones": 2,
+   "total_lines": 170,
+   "duplicated_lines": 34,
+   "total_tokens": 1338,
+   "duplicated_tokens": 210,
+   "clone_groups": 1,
+   "clone_families": 1,
+   "clone_instances": 2,
+   "duplication_percentage": 20.0
+  },
+  "findings": [
+   {
+    "rule": "code-duplication",
+    "finding_id": "dup:1041f6d3f42424e8",
+    "severity": "warn",
+    "location": {
+     "path": "src/reports/export.ts",
+     "line": 3,
+     "col": 31
+    },
+    "actions": [
+     {
+      "type": "extract-shared",
+      "auto_fixable": false,
+      "description": "Extract duplicated code (17 lines, 2 instances) into a shared function"
+     }
+    ],
+    "details": {
+     "instances": [
+      {
+       "file": "src/reports/export.ts",
+       "start_line": 3,
+       "end_line": 19,
+       "start_col": 31,
+       "end_col": 1
+      },
+      {
+       "file": "src/utils/summary.ts",
+       "start_line": 7,
+       "end_line": 23,
+       "start_col": 27,
+       "end_col": 1
+      }
+     ],
+     "token_count": 210,
+     "line_count": 17,
+     "location": "source",
+     "fingerprint": "dup:1041f6d3f42424e8",
+     "spread": 2,
+     "suggested_name": "row",
+     "effective_severity": "warn"
+    }
+   }
+  ],
+  "summary": {
+   "by_rule": {
+    "code-duplication": 1
+   },
+   "total_findings": 1
+  }
+ },
+ "health": {
+  "schema_version": 1,
+  "summary": {
+   "files_analyzed": 16,
+   "functions_analyzed": 24,
+   "functions_above_threshold": 1,
+   "max_cyclomatic_threshold": 20,
+   "max_cognitive_threshold": 15,
+   "max_crap_threshold": 30.0,
+   "max_unit_size_threshold": 60,
+   "files_scored": 13,
+   "average_maintainability": 92.8,
+   "coverage_model": "static_estimated",
+   "coverage_source_consistency": "uniform",
+   "severity_critical_count": 1,
+   "severity_high_count": 0,
+   "severity_moderate_count": 0,
+   "by_rule": {
+    "high-cognitive-complexity": 1,
+    "high-crap-score": 1,
+    "high-cyclomatic-complexity": 1
+   },
+   "total_findings": 3
+  },
+  "sections": [
+   "complexity",
+   "vital-signs",
+   "file-scores",
+   "hotspots",
+   "change-coupling",
+   "targets"
+  ],
+  "vital_signs": {
+   "dead_file_pct": 6.3,
+   "dead_export_pct": 19.0,
+   "avg_cyclomatic": 2.1,
+   "critical_complexity_pct": 0.0,
+   "p90_cyclomatic": 2,
+   "cyclomatic_population": {
+    "functions": {
+     "count": 24,
+     "sum": 51,
+     "max": 23
+    },
+    "modules": {
+     "count": 1,
+     "sum": 2,
+     "max": 2
+    },
+    "templates": {
+     "count": 0,
+     "sum": 0,
+     "max": null
+    }
+   },
+   "hotspot_count": 0,
+   "hotspot_top_pct_count": 0,
+   "maintainability_avg": 92.8,
+   "maintainability_low_pct": 0.0,
+   "unused_dep_count": 1,
+   "unused_deps_per_k_files": 62.5,
+   "circular_dep_count": 0,
+   "circular_deps_per_k_files": 0.0,
+   "counts": {
+    "total_files": 16,
+    "total_exports": 21,
+    "dead_files": 1,
+    "dead_exports": 4,
+    "total_lines": 214,
+    "files_scored": 13,
+    "total_deps": 0
+   },
+   "unit_size_profile": {
+    "low_risk": 79.2,
+    "medium_risk": 16.7,
+    "high_risk": 4.2,
+    "very_high_risk": 0.0
+   },
+   "functions_over_60_loc_per_k": 0.0,
+   "unit_interfacing_profile": {
+    "low_risk": 100.0,
+    "medium_risk": 0.0,
+    "high_risk": 0.0,
+    "very_high_risk": 0.0
+   },
+   "p95_fan_in": 3,
+   "coupling_high_pct": 0.0,
+   "total_loc": 214
+  },
+  "hotspot_summary": {
+   "since": "12 months",
+   "min_commits": 3,
+   "files_analyzed": 0,
+   "files_excluded": 13,
+   "shallow_clone": false,
+   "clock": {
+    "source": "head_commit",
+    "epoch_secs": 1795177841,
+    "reproducible": true
+   }
+  },
+  "targets": [
+   {
+    "path": "src/utils/legacy-currency.ts",
+    "priority": 35.0,
+    "efficiency": 35.0,
+    "recommendation": "Delete this unused file, no entry point reaches it",
+    "category": "remove_dead_code",
+    "effort": "low",
+    "confidence": "high",
+    "factors": [
+     {
+      "metric": "complexity_density",
+      "value": 0.5,
+      "threshold": 0.3,
+      "detail": "density 0.50 exceeds 0.3"
+     }
+    ],
+    "evidence": {
+     "unused_exports": [
+      "toGuilders",
+      "fromGuilders"
+     ]
+    },
+    "actions": [
+     {
+      "type": "apply-refactoring",
+      "auto_fixable": false,
+      "description": "Delete this unused file, no entry point reaches it",
+      "category": "remove_dead_code"
+     },
+     {
+      "type": "suppress-line",
+      "auto_fixable": false,
+      "description": "Suppress the underlying complexity finding",
+      "comment": "// fallow-ignore-next-line complexity"
+     }
+    ]
+   },
+   {
+    "path": "src/services/customers.ts",
+    "priority": 17.4,
+    "efficiency": 17.4,
+    "recommendation": "Refactor classifyCustomer (cognitive: 32) in 48-LOC file to make it easier to read",
+    "category": "extract_complex_functions",
+    "effort": "low",
+    "confidence": "high",
+    "factors": [
+     {
+      "metric": "complexity_density",
+      "value": 0.48,
+      "threshold": 0.3,
+      "detail": "density 0.48 exceeds 0.3"
+     },
+     {
+      "metric": "cognitive_complexity",
+      "value": 32.0,
+      "threshold": 30.0,
+      "detail": "classifyCustomer has cognitive complexity 32"
+     }
+    ],
+    "evidence": {
+     "complex_functions": [
+      {
+       "name": "classifyCustomer",
+       "line": 9,
+       "cognitive": 32
+      }
+     ],
+     "direct_callers": [
+      {
+       "path": "src/index.ts",
+       "symbols": [
+        {
+         "imported": "classifyCustomer",
+         "local": "classifyCustomer",
+         "type_only": false
+        }
+       ]
+      }
+     ]
+    },
+    "actions": [
+     {
+      "type": "apply-refactoring",
+      "auto_fixable": false,
+      "description": "Refactor classifyCustomer (cognitive: 32) in 48-LOC file to make it easier to read",
+      "category": "extract_complex_functions"
+     },
+     {
+      "type": "suppress-line",
+      "auto_fixable": false,
+      "description": "Suppress the underlying complexity finding",
+      "comment": "// fallow-ignore-next-line complexity"
+     }
+    ]
+   }
+  ],
+  "target_thresholds": {
+   "fan_in_p95": 5.0,
+   "fan_in_p75": 3.0,
+   "fan_out_p95": 8.0,
+   "fan_out_p90": 5
+  },
+  "findings": [
+   {
+    "rule": "high-cyclomatic-complexity",
+    "finding_id": "f1:high-cyclomatic-complexity:be9ee871e08e642c",
+    "severity": "warn",
+    "location": {
+     "path": "src/services/customers.ts",
+     "line": 9,
+     "col": 32
+    },
+    "actions": [
+     {
+      "type": "refactor-function",
+      "auto_fixable": false,
+      "description": "Refactor `classifyCustomer` to make it easier to read (use guard clauses, a named predicate, a lookup table, or one branch for cases that repeat)",
+      "note": "The goal is a function that a new reader can follow; a lower score is welcome, but it is not the goal. Add or confirm tests that pin the current behavior before the refactor. Do not extract a helper only to pass the threshold: a helper with one call site that takes many locals of the caller, or that writes to the state of the caller, is worse than the original. When a part is complex because the problem is complex, that part can stay"
+     }
+    ],
+    "details": {
+     "path": "src/services/customers.ts",
+     "name": "classifyCustomer",
+     "line": 9,
+     "col": 32,
+     "cyclomatic": 23,
+     "cognitive": 32,
+     "line_count": 39,
+     "param_count": 1,
+     "exceeded": "cyclomatic",
+     "severity": "critical",
+     "effective_severity": "warn",
+     "crap": 552.0,
+     "coverage_tier": "none",
+     "coverage_source": "estimated"
+    }
+   },
+   {
+    "rule": "high-cognitive-complexity",
+    "finding_id": "f1:high-cognitive-complexity:f359006ce560cc92",
+    "severity": "warn",
+    "location": {
+     "path": "src/services/customers.ts",
+     "line": 9,
+     "col": 32
+    },
+    "actions": [
+     {
+      "type": "refactor-function",
+      "auto_fixable": false,
+      "description": "Refactor `classifyCustomer` to make it easier to read (use guard clauses, a named predicate, a lookup table, or one branch for cases that repeat)",
+      "note": "The goal is a function that a new reader can follow; a lower score is welcome, but it is not the goal. Add or confirm tests that pin the current behavior before the refactor. Do not extract a helper only to pass the threshold: a helper with one call site that takes many locals of the caller, or that writes to the state of the caller, is worse than the original. When a part is complex because the problem is complex, that part can stay"
+     }
+    ],
+    "details": {
+     "path": "src/services/customers.ts",
+     "name": "classifyCustomer",
+     "line": 9,
+     "col": 32,
+     "cyclomatic": 23,
+     "cognitive": 32,
+     "line_count": 39,
+     "param_count": 1,
+     "exceeded": "cognitive",
+     "severity": "critical",
+     "effective_severity": "warn",
+     "crap": 552.0,
+     "coverage_tier": "none",
+     "coverage_source": "estimated"
+    }
+   },
+   {
+    "rule": "high-crap-score",
+    "finding_id": "f1:high-crap-score:9928651175f40f56",
+    "severity": "warn",
+    "location": {
+     "path": "src/services/customers.ts",
+     "line": 9,
+     "col": 32
+    },
+    "actions": [
+     {
+      "type": "add-tests",
+      "auto_fixable": false,
+      "description": "Add test coverage for `classifyCustomer` to lower its CRAP score (coverage reduces risk even without refactoring)",
+      "note": "CRAP = CC^2 * (1 - cov/100)^3 + CC; higher coverage is the fastest way to bring CRAP under threshold. `fallow health --coverage-gaps` lists the files and exports that no test reaches; `fallow mutation` shows the code changes that no test detects. This CRAP score uses estimated coverage from static test reachability (`coverage_source`), not a measurement; pass `--coverage <coverage-final.json>` for a measured score"
+     }
+    ],
+    "details": {
+     "path": "src/services/customers.ts",
+     "name": "classifyCustomer",
+     "line": 9,
+     "col": 32,
+     "cyclomatic": 23,
+     "cognitive": 32,
+     "line_count": 39,
+     "param_count": 1,
+     "exceeded": "crap",
+     "severity": "critical",
+     "effective_severity": "warn",
+     "crap": 552.0,
+     "coverage_tier": "none",
+     "coverage_source": "estimated"
+    }
+   }
+  ]
+ },
+ "next_steps": [
+  {
+   "id": "setup",
+   "command": "fallow setup agent install --dry-run",
+   "reason": "fallow has no config here; offer the user `fallow init` for a config, and this dry run previews the agent guide, skills, MCP server, and commit gate"
+  },
+  {
+   "id": "trace-unused-export",
+   "command": "fallow dead-code --trace=src/lib/format.ts:formatPercent",
+   "reason": "verify an export is truly unused before deleting"
+  },
+  {
+   "id": "trace-clone",
+   "command": "fallow duplication --trace dup:1041f6d3f42424e8",
+   "reason": "see sibling locations and an extract-function suggestion"
+  }
+ ]
+}

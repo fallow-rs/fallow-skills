@@ -86,6 +86,7 @@ const scenarios = [
   { id: "tab", label: "Thread tab (narrow)", tool: "fallow_code_health", args: {}, mode: "fullscreen", width: 420 },
   { id: "inline", label: "Model result (inline)", tool: "fallow_analyze", args: {}, mode: "inline", width: 720, model: true },
   { id: "audit", label: "Audit (inline)", tool: "fallow_audit", args: {}, mode: "inline", width: 720, model: true },
+  { id: "impact", label: "Impact (inline)", tool: "fallow_impact", args: {}, mode: "inline", width: 720, model: true },
   { id: "config", label: "Config file", tool: "fallow_open_config", args: {}, mode: "fullscreen", width: 980, file: configFile },
   ...(sarifFile === null ? [] : [{ id: "sarif", label: "SARIF file", tool: "fallow_open_sarif", args: {}, mode: "fullscreen", width: 980, file: sarifFile }]),
 ];

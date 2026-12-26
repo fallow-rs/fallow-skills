@@ -7,7 +7,7 @@ import { z } from "zod";
 import { CATEGORY_ORDER } from "../../../agent-view/src/categories.ts";
 import type { ConfigPreview, LocatedFile } from "../shared/contracts.ts";
 import { appFacing, dataResult, isKnownRoot, READ_ONLY, type Extra, type ServerContext } from "./context.ts";
-import { runFallow } from "./fallow-cli.ts";
+import { runFallow, type RunResult } from "./fallow-cli.ts";
 import { record, string } from "../../../agent-view/src/json.ts";
 import {
   describeProject,
@@ -17,7 +17,7 @@ import {
 } from "./project.ts";
 import { createProductionLoader } from "./production.ts";
 import { BASE_REF_PATTERN } from "./state.ts";
-import { openAudit, openDashboard, pickerResult, uiMeta } from "./tools.ts";
+import { openAudit, openDashboard, openImpact, pickerResult, uiMeta } from "./tools.ts";
 
 const APP_ONLY = { ui: { visibility: ["app"] } };
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
@@ -144,6 +144,20 @@ export const registerAppTools = (context: ServerContext): void => {
   );
 
   app.registerTool(
+    "fallow_app_impact",
+    {
+      title: "Read Impact again",
+      inputSchema: z.object({ root: z.string() }),
+      annotations: READ_ONLY,
+      _meta: uiMeta(context, { visibility: ["app"] }),
+    },
+    async ({ root }, extra) =>
+      (await isKnownRoot(context, root))
+        ? openImpact(context, extra, { root })
+        : pickerResult(context, "Choose the project again to read its Impact."),
+  );
+
+  app.registerTool(
     "fallow_app_locate",
     {
       title: "Locate a file",
@@ -257,13 +271,11 @@ export const registerAppTools = (context: ServerContext): void => {
       const opened = resourcePathFromMeta(extra.mcpReq._meta);
       const root = opened === null ? process.cwd() : dirname(opened);
       const settings = await context.store.settings();
-      const result = await runFallow({
-        root,
-        args: ["config-schema"],
-        source: settings.source,
-        sandbox: null,
-        timeoutMs: 30_000,
-      });
+      const readSchema = (args: string[]): Promise<RunResult> =>
+        runFallow({ root, args, source: settings.source, sandbox: null, timeoutMs: 30_000 });
+      const current = await readSchema(["schema", "config"]);
+      // Fallow 3 has the same schema under another command.
+      const result = current.ok ? current : await readSchema(["config-schema"]);
       if (!result.ok) return dataResult({ rules: [], error: result.problem.detail });
       const definitions = record(result.json["$defs"] ?? result.json["definitions"]);
       const ruleProperties = record(record(definitions["RulesConfig"])["properties"]);

@@ -8,10 +8,11 @@ import { z } from "zod";
 import type { Finding, ProjectRef, Report } from "../../../agent-view/src/contracts.ts";
 import type { Analysis } from "./analysis.ts";
 import { appFacing, clientRoot, isKnownRoot, problemResult, READ_ONLY, viewResult, type Extra, type ServerContext } from "./context.ts";
-import { fallowVersion } from "./fallow-cli.ts";
+import { fallowVersion, runFallow } from "./fallow-cli.ts";
 import { AUDIT_ICON, SIDEBAR_ICON } from "./icons.ts";
 import { resolveProject, sandboxFor, sandboxFromMeta, type ResolvedProject } from "./project.ts";
 import { BASE_REF_PATTERN } from "./state.ts";
+import { impactSummary, impactText, toImpact } from "../../../agent-view/src/impact.ts";
 import { auditSummary, auditText, findingMarkdown, reportSummary, reportText } from "../../../agent-view/src/summary.ts";
 
 type Visibility = Array<"model" | "app">;
@@ -164,6 +165,30 @@ export const openAudit = async (
     auditSummary(outcome.audit, limit),
     auditText(outcome.audit, limit),
   );
+};
+
+/** Reads the stored Impact history. It starts no analysis and never turns tracking on. */
+export const openImpact = async (
+  context: ServerContext,
+  extra: Extra,
+  options: { root?: string | undefined; trusted?: boolean },
+): Promise<CallToolResult> => {
+  const resolved = await resolveCallProject(context, extra, options.root, options.trusted);
+  if (resolved === null)
+    return pickerResult(context, "Fallow does not know which project to read Impact for yet.");
+  const { project } = resolved;
+  context.analyzer.see(project.root);
+  const settings = await context.store.settings();
+  const result = await runFallow({
+    root: project.root,
+    args: ["project", "impact", "--format", "json", "--quiet"],
+    source: settings.source,
+    sandbox: settings.sandbox ? sandboxFor(extra.mcpReq._meta) : null,
+    timeoutMs: 30_000,
+  });
+  if (!result.ok) return problemResult(result.problem, project);
+  const impact = toImpact(result.json, project);
+  return viewResult({ view: "impact", impact }, impactSummary(impact), impactText(impact));
 };
 
 /** Finds one finding in the newest report of a project, and runs fallow when no report exists yet. */
@@ -337,6 +362,23 @@ export const registerTools = (context: ServerContext): void => {
       _meta: uiMeta(context, { visibility: ["model"] }),
     },
     async ({ path, base }, extra) => openAudit(context, extra, { root: path, base, trusted: sandboxFromMeta(extra.mcpReq._meta) !== null }),
+  );
+
+  server.registerTool(
+    "fallow_impact",
+    {
+      title: "Fallow Impact",
+      description:
+        "Show the local Fallow Impact history of the project: findings in the latest full scan, the change since the scan before it, and the findings cleared while tracking. Use it when the user asks for their Fallow impact, progress or trend. It reads stored history and runs no analysis.",
+      inputSchema: z.object({ path: PATH_ARGUMENT }),
+      annotations: READ_ONLY,
+      _meta: uiMeta(context, { visibility: ["model"] }),
+    },
+    async ({ path }, extra) =>
+      openImpact(context, extra, {
+        root: path,
+        trusted: sandboxFromMeta(extra.mcpReq._meta) !== null,
+      }),
   );
 
   app.registerTool(

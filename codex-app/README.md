@@ -22,6 +22,7 @@ machine. It sends no code anywhere.
 | **Code Health** thread tab  | The same dashboard beside a conversation, for the project of that thread.                                                                            |
 | Inline results              | Ask "how healthy is this code?" and Codex shows a compact card that opens full screen.                                                              |
 | Branch audit                | Pass, warn or fail for the changes of the branch, with the findings that the branch introduced separated from the ones it inherited.               |
+| Impact                      | Ask "show my fallow impact" for the findings in the latest full scan, the change since the previous scan, and the findings cleared. It reads the local history and runs no analysis. |
 | Finding detail              | The code around the finding, a read-only command that verifies it, fix options, and the rule explanation.                                          |
 | Production data             | The finding detail shows calls, errors and CPU per function of the file, from `fallow inspect --file <path> --cloud`. Without a key, a plan or a fallow release with `--cloud`, it shows the status and the command that fixes it. |
 | Composer attachments        | Select findings to attach them to the composer as labeled chips. Remove a chip and the selection follows.                                          |
@@ -149,7 +150,7 @@ the app iframe runs inside the Codex host.
   repository `.npmrc` or `node_modules` cannot change what runs. PATH entries inside the project
   or inside any `node_modules` folder do not count.
 - **Whose sandbox state counts.** Only the model-only tools (`fallow_analyze`, `fallow_audit`,
-  `fallow_plan_cleanup`) read `codex/sandbox-state-meta` from the call, and only when
+  `fallow_impact`, `fallow_plan_cleanup`) read `codex/sandbox-state-meta` from the call, and only when
   `codexExecutable` is an absolute path to `codex`. Every tool that the app iframe can call goes
   through `appFacing`, which removes that state; those tools use the state that a model call in
   the same thread stored in memory.

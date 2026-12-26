@@ -6,6 +6,7 @@ import type {
   ProjectRef,
   Report,
 } from "../../../agent-view/src/contracts.ts";
+import type { Impact } from "../../../agent-view/src/impact.ts";
 import type { ProductionView } from "../../../agent-view/src/production.ts";
 
 /**
@@ -26,6 +27,7 @@ export type ViewPayload =
   | { view: "dashboard"; report: Report; route: string | null }
   | { view: "loading"; project: ProjectRef; route: string | null; scope: Report["scope"] }
   | { view: "audit"; audit: AuditResult }
+  | { view: "impact"; impact: Impact }
   | { view: "finding"; finding: Finding; project: ProjectRef }
   | { view: "picker"; recents: RecentProject[]; reason: string }
   | { view: "problem"; problem: FallowProblem; project: ProjectRef | null }

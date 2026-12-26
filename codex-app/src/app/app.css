@@ -1884,3 +1884,65 @@ ol {
   display: inline-flex;
   color: var(--f-muted);
 }
+
+/* Impact. */
+
+.f-impact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--f-gap);
+  padding: 14px;
+  max-width: 640px;
+}
+
+.f-impact-figures {
+  margin: 0;
+  border-top: 1px solid var(--f-border);
+}
+
+.f-impact-row {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--f-border);
+}
+
+.f-impact-row dt {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--f-muted);
+}
+
+.f-impact-row dd {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  font-size: 32px;
+  line-height: 1;
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.f-impact-good {
+  color: var(--f-good);
+}
+
+.f-impact-warn {
+  color: var(--f-warn);
+}
+
+.f-impact-off {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.f-impact-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

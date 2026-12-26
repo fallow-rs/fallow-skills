@@ -12,6 +12,7 @@ import { AuditView } from "./views/audit.tsx";
 import { ConfigEditor } from "./views/config.tsx";
 import { Dashboard } from "./views/dashboard.tsx";
 import { FindingDetail } from "./views/findings.tsx";
+import { ImpactView } from "./views/impact.tsx";
 import { SarifViewer } from "./views/sarif.tsx";
 import { Loading, Picker, ProblemView } from "./views/states.tsx";
 
@@ -39,6 +40,7 @@ host.onToolInput((args) => {
 const PENDING_LABELS: Record<string, string> = {
   fallow_analyze: "Analyzing code health",
   fallow_audit: "Auditing this branch",
+  fallow_impact: "Reading your Impact history",
   fallow_plan_cleanup: "Preparing the cleanup form",
   fallow_show_finding: "Loading the finding",
 };
@@ -116,6 +118,8 @@ const Root = (): JSX.Element => {
       return (
         <AuditView key={view.audit.analyzedAt} host={host} audit={view.audit} onView={onView} />
       );
+    case "impact":
+      return <ImpactView host={host} impact={view.impact} onView={onView} />;
     case "finding":
       return (
         <div class="f-standalone">
