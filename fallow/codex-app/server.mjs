@@ -39217,6 +39217,7 @@ var PATH_ARGUMENT = external_exports.string().max(4096).optional().describe(
 var timeout = (ms) => new Promise((resolve4) => {
   setTimeout(() => resolve4("timeout"), ms).unref();
 });
+var analysisWithin = (pending, waitMs) => waitMs === void 0 ? pending : Promise.race([pending, timeout(waitMs)]);
 var rootPolicy = (context, trusted) => async (root) => trusted === true || await isKnownRoot(context, root);
 var resolveCallProject = (context, extra, root, trusted) => resolveProject(
   context.store,
@@ -39234,13 +39235,32 @@ var pickerResult = async (context, reason, open4 = "dashboard") => {
   );
 };
 var recordRecent = async (context, report) => {
+  const { grade, value } = report.score ?? { grade: null, value: null };
   await context.store.touchRecent({
     root: report.project.root,
     name: report.project.name,
     lastOpenedAt: (/* @__PURE__ */ new Date()).toISOString(),
-    grade: report.score?.grade ?? null,
-    score: report.score?.value ?? null
+    grade,
+    score: value
   });
+};
+var analysisOptions2 = ({
+  base,
+  production,
+  force
+}) => ({
+  ...base === void 0 ? {} : { base },
+  ...production === void 0 ? {} : { production },
+  ...force === void 0 ? {} : { force }
+});
+var finishedDashboard = async (context, analysis, project, route, limit) => {
+  if (!analysis.ok) return problemResult(analysis.problem, project);
+  await recordRecent(context, analysis.report);
+  return viewResult(
+    { view: "dashboard", report: analysis.report, route },
+    reportSummary(analysis.report, analysis.findings, limit),
+    reportText(analysis.report, analysis.findings, limit)
+  );
 };
 var openDashboard = async (context, extra, options) => {
   const resolved = await resolveCallProject(context, extra, options.root, options.trusted);
@@ -39254,11 +39274,9 @@ var openDashboard = async (context, extra, options) => {
     settings,
     sandbox: sandboxFor(extra.mcpReq._meta),
     scope,
-    ...options.base === void 0 ? {} : { base: options.base },
-    ...options.production === void 0 ? {} : { production: options.production },
-    ...options.force === void 0 ? {} : { force: options.force }
+    ...analysisOptions2(options)
   });
-  const analysis = options.waitMs === void 0 ? await pending : await Promise.race([pending, timeout(options.waitMs)]);
+  const analysis = await analysisWithin(pending, options.waitMs);
   const route = options.route ?? null;
   if (analysis === "timeout") {
     return viewResult(
@@ -39267,14 +39285,7 @@ var openDashboard = async (context, extra, options) => {
       `Fallow is analyzing ${project.name}.`
     );
   }
-  if (!analysis.ok) return problemResult(analysis.problem, project);
-  await recordRecent(context, analysis.report);
-  const limit = settings.findingsForCodex;
-  return viewResult(
-    { view: "dashboard", report: analysis.report, route },
-    reportSummary(analysis.report, analysis.findings, limit),
-    reportText(analysis.report, analysis.findings, limit)
-  );
+  return finishedDashboard(context, analysis, project, route, settings.findingsForCodex);
 };
 var openAudit = async (context, extra, options) => {
   const resolved = await resolveCallProject(context, extra, options.root, options.trusted);
