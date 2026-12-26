@@ -89,11 +89,23 @@ export const detectProjectRoot = async (start: string): Promise<string> => {
   return nearestPackage ?? resolve(start);
 };
 
+/**
+ * The project name goes into chat messages that the app sends for the user, and the repository
+ * controls it. A valid npm name has no spaces or line breaks, so it cannot hold an instruction.
+ */
+const PACKAGE_NAME = /^(?:@[\w.~-]+\/)?[\w.~-]+$/;
+const MAX_PACKAGE_NAME = 214;
+
+const packageName = (value: unknown): string | null => {
+  const name = string(value);
+  return name !== null && name.length <= MAX_PACKAGE_NAME && PACKAGE_NAME.test(name) ? name : null;
+};
+
 export const describeProject = async (root: string): Promise<ProjectRef> => {
   let name = basename(root);
   try {
     const manifest: unknown = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-    name = string(record(manifest)["name"]) ?? name;
+    name = packageName(record(manifest)["name"]) ?? name;
   } catch {
     // A folder without a package.json keeps its directory name.
   }
