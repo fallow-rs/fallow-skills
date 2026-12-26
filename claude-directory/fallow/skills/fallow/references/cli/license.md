@@ -1,1 +1,1 @@
-[Read the full license reference](https://github.com/fallow-rs/fallow/blob/88b717e934b977e7179689039356f2919d6046d8/npm/fallow/skills/fallow/references/cli/license.md).
+[Read the full license reference](https://github.com/fallow-rs/fallow/blob/e9ef4df802454358258afb880ee478cb693a8b11/npm/fallow/skills/fallow/references/cli/license.md).
