@@ -49,6 +49,13 @@ const timeout = (ms: number): Promise<"timeout"> =>
     setTimeout(() => resolve("timeout"), ms).unref();
   });
 
+/** The analysis, or "timeout" when it takes longer than `waitMs`. Without `waitMs` it always waits. */
+const analysisWithin = (
+  pending: Promise<Analysis>,
+  waitMs: number | undefined,
+): Promise<Analysis | "timeout"> =>
+  waitMs === undefined ? pending : Promise.race([pending, timeout(waitMs)]);
+
 /** The folder policy for a tool call; see `resolveProject`. */
 export const rootPolicy =
   (context: ServerContext, trusted: boolean | undefined) =>
@@ -80,13 +87,41 @@ export const pickerResult = async (
 };
 
 const recordRecent = async (context: ServerContext, report: Report): Promise<void> => {
+  const { grade, value } = report.score ?? { grade: null, value: null };
   await context.store.touchRecent({
     root: report.project.root,
     name: report.project.name,
     lastOpenedAt: new Date().toISOString(),
-    grade: report.score?.grade ?? null,
-    score: report.score?.value ?? null,
+    grade,
+    score: value,
   });
+};
+
+/** Leaves out the options that the caller did not give, so the analyzer uses its defaults. */
+const analysisOptions = ({
+  base,
+  production,
+  force,
+}: DashboardOptions): { base?: string; production?: boolean; force?: boolean } => ({
+  ...(base === undefined ? {} : { base }),
+  ...(production === undefined ? {} : { production }),
+  ...(force === undefined ? {} : { force }),
+});
+
+const finishedDashboard = async (
+  context: ServerContext,
+  analysis: Analysis,
+  project: ProjectRef,
+  route: string | null,
+  limit: number,
+): Promise<CallToolResult> => {
+  if (!analysis.ok) return problemResult(analysis.problem, project);
+  await recordRecent(context, analysis.report);
+  return viewResult(
+    { view: "dashboard", report: analysis.report, route },
+    reportSummary(analysis.report, analysis.findings, limit),
+    reportText(analysis.report, analysis.findings, limit),
+  );
 };
 
 interface DashboardOptions {
@@ -119,14 +154,9 @@ export const openDashboard = async (
     settings,
     sandbox: sandboxFor(extra.mcpReq._meta),
     scope,
-    ...(options.base === undefined ? {} : { base: options.base }),
-    ...(options.production === undefined ? {} : { production: options.production }),
-    ...(options.force === undefined ? {} : { force: options.force }),
+    ...analysisOptions(options),
   });
-  const analysis: Analysis | "timeout" =
-    options.waitMs === undefined
-      ? await pending
-      : await Promise.race([pending, timeout(options.waitMs)]);
+  const analysis = await analysisWithin(pending, options.waitMs);
   const route = options.route ?? null;
   if (analysis === "timeout") {
     return viewResult(
@@ -135,14 +165,7 @@ export const openDashboard = async (
       `Fallow is analyzing ${project.name}.`,
     );
   }
-  if (!analysis.ok) return problemResult(analysis.problem, project);
-  await recordRecent(context, analysis.report);
-  const limit = settings.findingsForCodex;
-  return viewResult(
-    { view: "dashboard", report: analysis.report, route },
-    reportSummary(analysis.report, analysis.findings, limit),
-    reportText(analysis.report, analysis.findings, limit),
-  );
+  return finishedDashboard(context, analysis, project, route, settings.findingsForCodex);
 };
 
 export const openAudit = async (
