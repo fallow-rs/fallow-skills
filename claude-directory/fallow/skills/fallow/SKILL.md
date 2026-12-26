@@ -95,7 +95,7 @@ Full command catalogue: **[references/cli-reference.md](references/cli-reference
 | Analyses on bare run, `audit`, and `config show --resolved` | `--only-analyses` | `--skip-analyses` |
 | Rules on `dead-code`, `architecture`, `health`, and `security` | `--only-rules` | `--skip-rules` |
 
-Use one flag per row (repeat or comma-separate). Use `config baselines prune --only-analyses dead-code` to prune only the dead-code baseline. Never pass rule lists to bare `fallow` or `audit`. Copy codes from `findings[].rule` (e.g., `unused-export`) or use groups (`unused-deps`, `misplaced-deps`, `suppressions` on `dead-code`; `cycles`, `boundaries` on `architecture`; `complexity`, `coverage-gaps` on `health`; `security-sinks`, `server-leaks` on `security`). In config `rules` and `overrides[].rules`, a specific code overrides a group. `dead-code` excludes architecture rules; use bare `fallow` or `fallow architecture` to gate both.
+Use one flag per row (repeat or comma-separate). Use `config baselines prune --only-analyses dead-code` to prune only the dead-code baseline. Never pass rule lists to bare `fallow` or `audit`. Copy codes from `findings[].rule` (e.g., `unused-export`) or use groups (`unused-deps`, `misplaced-deps`, `suppressions` on `dead-code`; `cycles`, `boundaries` on `architecture`; `complexity`, `coverage-gaps` on `health`; `security-sinks`, `server-leaks` on `security`). In config `rules` and `overrides[].rules`, a specific code overrides a group. `dead-code` excludes architecture rules; use bare `fallow` to gate both in one pass.
 
 Suppress with `// fallow-ignore-next-line <rule-code> -- <reason>` or `// fallow-ignore-file <rule-code> -- <reason>` (omit code to suppress all). Unknown tokens trigger `stale-suppression`. Always add `-- <reason>` on security suppressions (`fallow audit` flags missing reasons via `suppression.security_without_reason: true`; list with `fallow project suppressions --format json` and select `reason_present: false`). Full rule table: **[references/rules.md](references/rules.md)** or `fallow explain <rule>`.
 
@@ -107,7 +107,10 @@ When `fallow-mcp` is connected, prefer its typed JSON tools over shelling out, o
 Quick-start commands (see **[references/workflows.md](references/workflows.md)** for walkthroughs, mutation, duplication, workspaces, baselines, security, type-aware, impact, and v4/knip/jscpd migration):
 
 ```bash
-# Audit changed code against main
+# Full-project single-pass gate (parses and indexes once; do not chain dead-code && duplication && health)
+fallow --format json --quiet
+
+# Changed-scope gate for PRs, pre-commit hooks, and agents
 fallow audit --format json --quiet --base main
 
 # Find unused code (or scope to one rule)
