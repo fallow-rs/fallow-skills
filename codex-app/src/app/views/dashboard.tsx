@@ -655,7 +655,7 @@ const SelectionBar = ({
   findings: Finding[];
   onClear: () => void;
 }): JSX.Element => {
-  const instruction = `Fix these ${findings.length} Fallow findings in ${project.name}. Verify each one first, and keep each change small.`;
+  const instruction = `Fix ${plural(findings.length, "Fallow finding")} in ${project.name}. Verify each one first, and keep each change small.`;
   return (
     <div class="f-selection" role="region" aria-label="Selected findings">
       <span class="f-selection-count">

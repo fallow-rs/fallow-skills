@@ -1,3 +1,4 @@
+import { plural } from "../../../../agent-view/src/plural.ts";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
@@ -159,7 +160,7 @@ export const SarifViewer = ({ host, file }: { host: Host; file: FileRef }): JSX.
                     content: [
                       {
                         type: "text",
-                        text: `Fix these ${chosen.length} results from ${file.name}. Check each one against the code first.`,
+                        text: `Fix ${plural(chosen.length, "result")} from ${file.name}. Check each one against the code first.`,
                       },
                       ...chosen.map((result) => resultBlock(result, ruleName(result.ruleId))),
                     ],
