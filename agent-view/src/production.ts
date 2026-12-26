@@ -6,6 +6,7 @@
  * zero. A non-ok cloud status gives a status sentence and no numbers.
  */
 
+import { plural } from "./plural.ts";
 import type { FallowProblem } from "./contracts.ts";
 import { array, isRecord, number, record, string, type Json } from "./json.ts";
 
@@ -218,11 +219,6 @@ export const productionFromProblem = (problem: FallowProblem): ProductionView =>
 /** The period of the cloud read when the answer names none, as in the CLI. */
 const DEFAULT_PERIOD_DAYS = 30;
 
-/** The plural of the CLI: `branch` gives `branches`. */
-const plural = (count: number, word: string): string => {
-  if (count === 1) return `${count} ${word}`;
-  return `${count} ${word}${word.endsWith("ch") ? "es" : "s"}`;
-};
 
 const stateText = (fn: ProductionFunction, periodDays: number | null): string => {
   if (fn.state === "called") return fn.calls === null ? "called" : `called ${plural(fn.calls, "call")}`;

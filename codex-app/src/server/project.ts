@@ -9,6 +9,8 @@ import { isRecord, record, string } from "../../../agent-view/src/json.ts";
 import type { StateStore } from "./state.ts";
 
 const SANDBOX_META_KEY = "codex/sandbox-state-meta";
+/** Codex 0.180 names its executable here. Earlier releases name it inside the sandbox state. */
+const LAUNCHER_META_KEY = "codex/sandbox-launcher";
 const THREAD_META_KEY = "threadId";
 const RESOURCE_META_KEY = "openai/resource";
 const CONFIG_FILES = [".fallowrc.json", ".fallowrc.jsonc", "fallow.toml", ".fallow.toml"];
@@ -103,7 +105,8 @@ export const describeProject = async (root: string): Promise<ProjectRef> => {
 export const sandboxFromMeta = (meta: unknown): SandboxState | null => {
   const raw = record(meta)[SANDBOX_META_KEY];
   if (!isRecord(raw)) return null;
-  const codexExecutable = string(raw["codexExecutable"]);
+  const launcher = record(record(meta)[LAUNCHER_META_KEY]);
+  const codexExecutable = string(launcher["codexExecutable"]) ?? string(raw["codexExecutable"]);
   if (codexExecutable === null || !isAbsolute(codexExecutable)) return null;
   return /^codex(\.exe)?$/i.test(basename(codexExecutable)) ? { codexExecutable, raw } : null;
 };
@@ -117,8 +120,8 @@ export const withoutSandboxMeta = <T extends { mcpReq: { _meta?: Record<string, 
   extra: T,
 ): T => {
   const meta = extra.mcpReq._meta;
-  if (meta === undefined || !(SANDBOX_META_KEY in meta)) return extra;
-  const { [SANDBOX_META_KEY]: _ignored, ...rest } = meta;
+  if (meta === undefined || !(SANDBOX_META_KEY in meta || LAUNCHER_META_KEY in meta)) return extra;
+  const { [SANDBOX_META_KEY]: _state, [LAUNCHER_META_KEY]: _launcher, ...rest } = meta;
   return { ...extra, mcpReq: { ...extra.mcpReq, _meta: rest } };
 };
 

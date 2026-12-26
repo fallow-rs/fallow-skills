@@ -155,6 +155,7 @@ describe(
         assert.equal(payload.view, "dashboard");
         if (payload.view !== "dashboard") return;
         assert.equal(payload.report.project.name, "e2e-shop");
+        assert.ok(payload.report.score !== null, "the report has a health score");
         const rules = new Set(payload.report.findings.map((finding) => finding.rule));
         assert.ok(
           rules.has("unused-file") && rules.has("unused-export") && rules.has("unused-dependency"),
@@ -266,13 +267,41 @@ describe(
     const result = listed.structuredContent as { found: boolean; path: string; production: { status: string } };
     assert.equal(result.found, true);
     assert.equal(result.path, "src/money.ts");
-    // The fallow release of the tests predates `inspect --cloud`: the app shows a status, never zeros.
-    assert.equal(result.production.status, "cli_unsupported");
+    // Fallow 3.31 has no `inspect --cloud`, and later releases have no key or no repository here. The app shows a status, never zeros.
+    assert.ok(["cli_unsupported", "no_key", "unavailable"].includes(result.production.status), result.production.status);
     const unlisted = (await client.callTool({
       name: "fallow_app_production",
       arguments: { root: project, path: "src/index.ts" },
     })) as CallToolResult;
     assert.deepEqual(unlisted.structuredContent, { found: false });
+  });
+
+  it("shows the Impact history of the thread project, and reads it again from the app", NEEDS_FALLOW, async () => {
+    const result = (await client.callTool({
+      name: "fallow_impact",
+      arguments: {},
+      _meta: {
+        ...thread,
+        "codex/sandbox-state-meta": { sandboxCwd: pathToFileURL(project).href },
+      },
+    })) as CallToolResult;
+    const payload = view(result);
+    assert.ok(payload.view === "impact", JSON.stringify(payload));
+    assert.equal(payload.impact.project.name, "e2e-shop");
+    const again = (await client.callTool({
+      name: "fallow_app_impact",
+      arguments: { root: project },
+    })) as CallToolResult;
+    assert.equal(view(again).view, "impact");
+  });
+
+  it("reads the rules of the config schema", NEEDS_FALLOW, async () => {
+    const result = (await client.callTool({
+      name: "fallow_app_config_schema",
+      arguments: {},
+    })) as CallToolResult;
+    const { rules } = result.structuredContent as { rules: unknown[] };
+    assert.ok(rules.length > 0, JSON.stringify(result.structuredContent));
   });
 
   it("stores settings and validates them", async () => {

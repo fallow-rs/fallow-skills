@@ -12,7 +12,8 @@ import { appFacing, clientRoot, problemResult, READ_ONLY, type Extra, type Serve
 import { categoryThumbnail } from "./icons.ts";
 import { resolveProject, sandboxFor, sandboxFromMeta, toLocalPath } from "./project.ts";
 import { findingUri } from "./uris.ts";
-import { openDashboard, pickerResult, rootPolicy, uiMeta } from "./tools.ts";
+import type { OpenTarget } from "../shared/contracts.ts";
+import { openAudit, openDashboard, openImpact, pickerResult, rootPolicy, uiMeta } from "./tools.ts";
 
 const FORM_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_FINDING_OPTIONS = 40;
@@ -386,6 +387,15 @@ const chooseFindings = async (
   return selectionResult(project, focus, candidates, outcome.result);
 };
 
+const OPENERS: Record<
+  OpenTarget,
+  (context: ServerContext, extra: Extra, root: string) => Promise<CallToolResult>
+> = {
+  dashboard: (context, extra, root) => openDashboard(context, extra, { root, waitMs: 1500, trusted: true }),
+  audit: (context, extra, root) => openAudit(context, extra, { root, trusted: true }),
+  impact: (context, extra, root) => openImpact(context, extra, { root, trusted: true }),
+};
+
 export const registerForms = (context: ServerContext): void => {
   const { server } = context;
   const app = appFacing(server);
@@ -444,14 +454,14 @@ export const registerForms = (context: ServerContext): void => {
     "fallow_app_choose_project",
     {
       title: "Choose a project",
-      description: "Ask the user for a project folder, then open its dashboard.",
-      inputSchema: z.object({}),
+      description: "Ask the user for a project folder, then open what they asked for.",
+      inputSchema: z.object({ open: z.enum(["dashboard", "audit", "impact"]).default("dashboard") }),
       annotations: READ_ONLY,
       _meta: uiMeta(context, { visibility: ["app"] }),
     },
-    async (_args, extra) => {
+    async ({ open }, extra) => {
       if (!supportsForms(context))
-        return pickerResult(context, "Pick a recent project, or open a folder in a Codex thread.");
+        return pickerResult(context, "Pick a recent project, or open a folder in a Codex thread.", open);
       const recents = await context.store.recents();
       const options = recents.map((recent) => ({
         uri: pathToFileURL(recent.root).href,
@@ -484,6 +494,7 @@ export const registerForms = (context: ServerContext): void => {
           outcome.notShown
             ? `${FORM_NOT_SHOWN_TEXT} Pick a recent project, or open the project folder in a Codex thread.`
             : "No project was chosen.",
+          open,
         );
       }
       const root = toLocalPath(String(form.content["project"]));
@@ -491,9 +502,10 @@ export const registerForms = (context: ServerContext): void => {
         return pickerResult(
           context,
           "Codex returned a folder that Fallow cannot read. Open the folder in a Codex thread instead.",
+          open,
         );
       // The folder comes from the user's answer in a host form, not from the app iframe.
-      return openDashboard(context, extra, { root, waitMs: 1500, trusted: true });
+      return OPENERS[open](context, extra, root);
     },
   );
 };

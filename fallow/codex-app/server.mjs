@@ -10778,8 +10778,8 @@ var error43 = () => {
       case "not_multiple_of":
         return `N\xFAmero inv\xE1lido: deve ser m\xFAltiplo de ${issue2.divisor}`;
       case "unrecognized_keys": {
-        const plural2 = issue2.keys.length > 1 ? "s" : "";
-        return `Chave${plural2} inv\xE1lida${plural2}: ${joinValues(issue2.keys, ", ")}`;
+        const plural3 = issue2.keys.length > 1 ? "s" : "";
+        return `Chave${plural3} inv\xE1lida${plural3}: ${joinValues(issue2.keys, ", ")}`;
       }
       case "invalid_key":
         return `Entrada inv\xE1lida n${translateOriginWithArticle(issue2.origin, "definite")}`;
@@ -10923,8 +10923,8 @@ var error44 = () => {
       case "not_multiple_of":
         return `N\xFAmero inv\xE1lido: deve ser m\xFAltiplo de ${issue2.divisor}`;
       case "unrecognized_keys": {
-        const plural2 = issue2.keys.length > 1 ? "s" : "";
-        return `Chave${plural2} inv\xE1lida${plural2}: ${joinValues(issue2.keys, ", ")}`;
+        const plural3 = issue2.keys.length > 1 ? "s" : "";
+        return `Chave${plural3} inv\xE1lida${plural3}: ${joinValues(issue2.keys, ", ")}`;
       }
       case "invalid_key":
         return `Entrada inv\xE1lida n${translateOriginWithArticle(issue2.origin, "definite")}`;
@@ -36606,7 +36606,8 @@ var failureProblem = (result, sandboxed, display) => {
     fix: "fallow doctor"
   };
 };
-var outputWarnings = (stderr) => stderr.split("\n").map((line) => line.trim()).filter((line, index, all) => line.startsWith("Warning:") && all.indexOf(line) === index);
+var TRACE_WARNING = /^[\d.]+s\s+WARN\s/;
+var outputWarnings = (stderr) => stderr.split("\n").map((line) => line.trim()).filter((line, index, all) => (line.startsWith("Warning:") || TRACE_WARNING.test(line)) && all.indexOf(line) === index);
 var readRunOutput = (result, sandboxed, command, display, durationMs) => {
   const json2 = parseJson(result.stdout);
   const problem = jsonProblem(json2, display);
@@ -36799,6 +36800,11 @@ var CHECK_RULES = {
   unused_files: { rule: "unused-file", title: "Unused file", category: "dead-code" },
   unused_exports: { rule: "unused-export", title: "Unused export", category: "dead-code" },
   unused_types: { rule: "unused-type", title: "Unused type", category: "dead-code" },
+  unused_namespace_members: {
+    rule: "unused-namespace-member",
+    title: "Unused namespace member",
+    category: "dead-code"
+  },
   unused_enum_members: {
     rule: "unused-enum-member",
     title: "Unused enum member",
@@ -36837,6 +36843,11 @@ var CHECK_RULES = {
   unlisted_dependencies: {
     rule: "unlisted-dependency",
     title: "Unlisted dependency",
+    category: "dependencies"
+  },
+  unlisted_binaries: {
+    rule: "unlisted-binary",
+    title: "Unlisted binary",
     category: "dependencies"
   },
   unresolved_imports: {
@@ -36937,6 +36948,26 @@ var CHECK_RULES = {
     title: "Unused component prop",
     category: "frameworks"
   },
+  absent_component_props: {
+    rule: "absent-component-prop",
+    title: "Absent component prop",
+    category: "frameworks"
+  },
+  unused_effect_layers: {
+    rule: "unused-effect-layer",
+    title: "Unused Effect layer",
+    category: "frameworks"
+  },
+  unused_tagged_errors: {
+    rule: "unused-tagged-error",
+    title: "Unused tagged error",
+    category: "frameworks"
+  },
+  unproduced_catch_tags: {
+    rule: "unproduced-catch-tag",
+    title: "Unproduced catch tag",
+    category: "frameworks"
+  },
   unused_component_emits: {
     rule: "unused-component-emit",
     title: "Unused component emit",
@@ -36994,31 +37025,43 @@ var singular = (word) => {
   if (word.endsWith("ses")) return word.slice(0, -2);
   return word.endsWith("s") ? word.slice(0, -1) : word;
 };
+var titled = (rule) => {
+  const title = rule.replace(/-/g, " ");
+  return { rule, title: title.charAt(0).toUpperCase() + title.slice(1), category: "hygiene" };
+};
+var LONG_FILE_RULE = { rule: "long-file", title: "Long file", category: "complexity" };
+var RULES_BY_ID = new Map([...Object.values(CHECK_RULES), LONG_FILE_RULE].map((info) => [info.rule, info]));
+var ruleForId = (rule) => RULES_BY_ID.get(rule) ?? titled(rule);
 var ruleForKey = (key) => {
   const known = CHECK_RULES[key];
   if (known !== void 0) return known;
   const words = key.split("_").filter((word) => word.length > 0);
   const last = words.pop() ?? key;
-  const rule = [...words, singular(last)].join("-");
-  const title = rule.replace(/-/g, " ");
-  return { rule, title: title.charAt(0).toUpperCase() + title.slice(1), category: "hygiene" };
+  return titled([...words, singular(last)].join("-"));
 };
 var DUPLICATION_RULE = {
   rule: "code-duplication",
   title: "Duplicated code",
   category: "duplication"
 };
+var COMPLEXITY_RULES = /* @__PURE__ */ new Set([
+  "high-crap-score",
+  "high-cyclomatic-complexity",
+  "high-cognitive-complexity",
+  "complexity"
+]);
+var isComplexityRule = (rule) => COMPLEXITY_RULES.has(rule);
 var complexityRule = (exceeded) => {
-  if (exceeded === "crap")
+  if (exceeded === "crap" || exceeded === "high-crap-score")
     return { rule: "high-crap-score", title: "High CRAP score", category: "complexity" };
-  if (exceeded === "cyclomatic") {
+  if (exceeded === "cyclomatic" || exceeded === "high-cyclomatic-complexity") {
     return {
       rule: "high-cyclomatic-complexity",
       title: "High cyclomatic complexity",
       category: "complexity"
     };
   }
-  if (exceeded === "cognitive") {
+  if (exceeded === "cognitive" || exceeded === "high-cognitive-complexity") {
     return {
       rule: "high-cognitive-complexity",
       title: "High cognitive complexity",
@@ -37088,7 +37131,11 @@ var MESSAGE_FORMATTERS = /* @__PURE__ */ new Map([
   ],
   ["circular-dependency", cycleMessage],
   ["re-export-cycle", cycleMessage],
-  ["package-cycle", cycleMessage]
+  ["package-cycle", cycleMessage],
+  [
+    "long-file",
+    ({ item }) => `The file has ${number4(item["line_count"]) ?? "?"} lines. The limit is ${number4(item["max_file_lines"]) ?? "?"}.`
+  ]
 ]);
 var messageFor = (info, item, symbol2) => {
   const parent = cleanOrNull(string4(item["parent_name"]), 160);
@@ -37105,49 +37152,87 @@ var verifyFor = (rule, path, symbol2) => {
   return `fallow inspect --file ${quote(path)}`;
 };
 var relatedFiles = (root, item) => array2(item["files"]).map((file2) => string4(file2)).filter((file2) => file2 !== null).map((file2) => ({ path: repoPath(root, file2), startLine: 0, endLine: 0 }));
-var checkFindings = (root, section) => Object.entries(section).flatMap(([key, value]) => {
-  if (!Array.isArray(value) || key === "workspace_diagnostics") return [];
-  const info = ruleForKey(key);
-  return value.filter(isRecord).flatMap((item) => {
-    const rawPath = pathOf(item);
-    if (rawPath === null) return [];
-    const path = repoPath(root, rawPath);
-    const symbol2 = symbolOf(item);
-    const line = number4(item["line"]) ?? number4(firstImporter(item)["line"]);
-    const id = string4(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${symbol2 ?? ""}`;
-    return [
-      {
-        id,
-        rule: info.rule,
-        title: info.title,
-        category: info.category,
-        level: toLevel(item["effective_severity"] ?? "error"),
-        message: messageFor(info, item, symbol2),
-        path,
-        line,
-        symbol: symbol2,
-        introduced: boolean4(item["introduced"]),
-        verify: verifyFor(info.rule, path, symbol2),
-        actions: toActions(item["actions"]),
-        related: relatedFiles(root, item)
-      }
-    ];
+var checkFinding = (root, info, item) => {
+  const rawPath = pathOf(item);
+  if (rawPath === null) return [];
+  const path = repoPath(root, rawPath);
+  const symbol2 = symbolOf(item);
+  const line = number4(item["line"]) ?? number4(firstImporter(item)["line"]);
+  const id = string4(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${symbol2 ?? ""}`;
+  return [
+    {
+      id,
+      rule: info.rule,
+      title: info.title,
+      category: info.category,
+      level: toLevel(item["effective_severity"] ?? "error"),
+      message: messageFor(info, item, symbol2),
+      path,
+      line,
+      symbol: symbol2,
+      introduced: boolean4(item["introduced"]),
+      verify: verifyFor(info.rule, path, symbol2),
+      actions: toActions(item["actions"]),
+      related: relatedFiles(root, item)
+    }
+  ];
+};
+var reportRows = (section) => {
+  const rows = section["findings"];
+  return Array.isArray(rows) ? rows.filter(isRecord).filter((row) => isRecord(row["details"])) : null;
+};
+var rowItem = (row) => {
+  const details = record2(row["details"]);
+  const location5 = record2(row["location"]);
+  return {
+    ...details,
+    path: details["path"] ?? location5["path"],
+    line: details["line"] ?? location5["line"],
+    finding_id: row["finding_id"],
+    actions: row["actions"],
+    effective_severity: row["severity"] ?? details["effective_severity"],
+    introduced: row["introduced"] ?? details["introduced"]
+  };
+};
+var checkFindings = (root, section) => {
+  const rows = reportRows(section);
+  if (rows !== null) {
+    return rows.flatMap((row) => checkFinding(root, ruleForId(string4(row["rule"]) ?? "finding"), rowItem(row)));
+  }
+  return Object.entries(section).flatMap(([key, value]) => {
+    if (!Array.isArray(value) || key === "workspace_diagnostics") return [];
+    const info = ruleForKey(key);
+    return value.filter(isRecord).flatMap((item) => checkFinding(root, info, item));
   });
+};
+var otherFindings = (root, section, isOwn) => (reportRows(section) ?? []).flatMap((row) => {
+  const rule = string4(row["rule"]) ?? "finding";
+  if (isOwn(rule)) return [];
+  const item = rowItem(row);
+  return checkFinding(root, ruleForId(rule), item["name"] === "<file>" ? { ...item, name: null } : item);
 });
-var complexityFindings = (root, section) => array2(section["findings"]).filter(isRecord).flatMap((item) => {
+var healthFindings = (root, section) => [
+  ...complexityFindings(root, section),
+  ...otherFindings(root, section, isComplexityRule)
+];
+var duplicationFindings = (root, section) => [
+  ...cloneFindings(root, section),
+  ...otherFindings(root, section, (rule) => rule === DUPLICATION_RULE.rule)
+];
+var complexityFindings = (root, section) => array2(section["findings"]).filter(isRecord).filter((row) => !isRecord(row["details"]) || isComplexityRule(string4(row["rule"]) ?? "")).map((row) => isRecord(row["details"]) ? { ...rowItem(row), rule: row["rule"] } : row).flatMap((item) => {
   const rawPath = string4(item["path"]);
   if (rawPath === null) return [];
   const path = repoPath(root, rawPath);
   const name = clean(string4(item["name"]) ?? "<anonymous>", 160);
   const line = number4(item["line"]);
-  const info = complexityRule(string4(item["exceeded"]) ?? "");
+  const info = complexityRule(string4(item["rule"]) ?? string4(item["exceeded"]) ?? "");
   const parts = [
     `cyclomatic ${number4(item["cyclomatic"]) ?? "?"}`,
     `cognitive ${number4(item["cognitive"]) ?? "?"}`
   ];
   const crap = number4(item["crap"]);
   if (crap !== null) parts.push(`CRAP ${crap}`);
-  const id = `complexity:${path}:${line ?? 0}:${name}`;
+  const id = item["rule"] === void 0 ? `complexity:${path}:${line ?? 0}:${number4(item["col"]) ?? 0}:${name}` : string4(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${name}`;
   return [
     {
       id,
@@ -37169,10 +37254,11 @@ var complexityFindings = (root, section) => array2(section["findings"]).filter(i
 var cloneFindings = (root, section) => {
   const rows = section["findings"];
   const v4 = Array.isArray(rows);
-  const groups = v4 ? rows.filter(isRecord).filter((row) => row["rule"] === "code-duplication").map((row) => ({
+  const groups = v4 ? rows.filter(isRecord).filter((row) => row["rule"] === DUPLICATION_RULE.rule).map((row) => ({
     ...record2(row["details"]),
     actions: row["actions"],
-    fingerprint: row["finding_id"]
+    fingerprint: row["finding_id"],
+    effective_severity: row["severity"]
   })) : array2(section["clone_groups"]);
   return groups.filter(isRecord).flatMap((group) => {
     const instances = array2(group["instances"]).filter(isRecord).flatMap((instance) => {
@@ -37196,7 +37282,7 @@ var cloneFindings = (root, section) => {
         rule: DUPLICATION_RULE.rule,
         title: DUPLICATION_RULE.title,
         category: DUPLICATION_RULE.category,
-        level: "warn",
+        level: toLevel(group["effective_severity"] ?? "warn"),
         message: `${lines} lines are duplicated in ${instances.length} places.`,
         path: first.path,
         line: first.startLine,
@@ -37264,9 +37350,12 @@ var toTargets = (root, health) => array2(health["targets"]).filter(isRecord).fla
     }
   ];
 }).slice(0, 8);
+var SETUP_REASON = "Fallow is not set up in this project. This command shows what the setup would add.";
 var toNextSteps = (raw) => array2(raw["next_steps"]).filter(isRecord).flatMap((step) => {
   const command = string4(step["command"]);
-  return command === null ? [] : [{ command, reason: string4(step["reason"]) ?? "" }];
+  if (command === null) return [];
+  const reason = step["id"] === "setup" ? SETUP_REASON : string4(step["reason"]) ?? "";
+  return [{ command, reason }];
 }).slice(0, 4);
 var countFindings = (findings) => {
   const byLevel = { error: 0, warn: 0, info: 0 };
@@ -37278,9 +37367,10 @@ var countFindings = (findings) => {
   return { total: findings.length, byLevel, byCategory };
 };
 var allFindings = (root, raw) => sortFindings([
-  ...checkFindings(root, record2(raw["check"])),
-  ...cloneFindings(root, record2(raw["duplication"] ?? raw["dupes"])),
-  ...complexityFindings(root, record2(raw["health"]))
+  ...checkFindings(root, record2(raw["dead_code"] ?? raw["check"])),
+  ...checkFindings(root, record2(raw["architecture"])),
+  ...duplicationFindings(root, record2(raw["duplication"] ?? raw["dupes"])),
+  ...healthFindings(root, record2(raw["health"]))
 ]);
 var toReport = (raw, context) => {
   const root = context.project.root;
@@ -37310,13 +37400,15 @@ var toAudit = (raw, project, analyzedAt) => {
   const root = project.root;
   const findings = sortFindings([
     ...checkFindings(root, record2(raw["dead_code"])),
-    ...cloneFindings(root, record2(raw["duplication"])),
-    ...complexityFindings(root, record2(raw["complexity"]))
+    ...checkFindings(root, record2(raw["architecture"])),
+    ...duplicationFindings(root, record2(raw["duplication"])),
+    ...healthFindings(root, record2(raw["complexity"] ?? raw["health"]))
   ]);
   const introducedFirst = [...findings].sort(
     (left, right) => Number(right.introduced === true) - Number(left.introduced === true)
   );
   const introduced = findings.filter((finding) => finding.introduced === true).length;
+  const attributed = record2(raw["attribution"])["gate"] !== "all";
   return {
     project,
     verdict: toVerdict(raw["verdict"]),
@@ -37326,6 +37418,7 @@ var toAudit = (raw, project, analyzedAt) => {
     analyzedAt,
     durationMs: number4(raw["elapsed_ms"]) ?? 0,
     fallowVersion: string4(raw["version"]) ?? "unknown",
+    attributed,
     introduced,
     inherited: findings.length - introduced,
     findings: introducedFirst.slice(0, REPORT_FINDINGS_LIMIT),
@@ -37369,24 +37462,52 @@ var analysisOptions = (request) => {
     base: analysisBase(request, scope)
   };
 };
-var analysisArgs = (request, production, base) => {
-  const args = ["--score", "--format", "json", "--quiet"];
+var scopeArgs = (request, production, base) => {
+  const args = ["--format", "json", "--quiet"];
   if (production) args.push("--production");
   if (base !== null) args.push("--changed-since", base);
   if (request.extraArgs !== void 0) args.push(...request.extraArgs);
   return args;
 };
-var completedReport = (run2, result, fellBack, analyzedAt) => ({
+var SCORE_COMMAND = ["health", "--score", "--hotspots"];
+var withScore = (combined, score) => score.ok ? {
+  ...combined,
+  health: { ...record2(combined["health"]), health_score: score.json["health_score"] }
+} : combined;
+var baseNotices = (base, fellBack) => fellBack ? [
+  `Fallow could not find the base ${base}, so this report covers the whole project. Set the base branch in the plugin settings.`
+] : [];
+var scoreNotices = (problem) => problem === null ? [] : [`Fallow could not calculate the health score. ${problem.detail}`];
+var completedReport = (run2, result, fellBack, scoreProblem, analyzedAt) => ({
   ...toReport(result.json, {
     project: run2.request.project,
     scope: fellBack ? "full" : run2.scope,
     base: fellBack ? null : run2.base,
     analyzedAt
   }),
-  notices: fellBack ? [
-    `Fallow could not find the base ${run2.base}, so this report covers the whole project. Set the base branch in the plugin settings.`
-  ] : []
+  notices: [...baseNotices(run2.base, fellBack), ...scoreNotices(scoreProblem)]
 });
+var needsWorktree = (result) => !result.ok && /could not create a temporary worktree/.test(result.problem.detail);
+var storageTime = (scoreProblem) => scoreProblem === null ? Date.now() : 0;
+var problemOf = (result) => result.ok ? null : result.problem;
+var sandboxOf = (request) => request.settings.sandbox ? request.sandbox : null;
+var auditArgs = ({ base, production, settings }) => {
+  const args = ["audit", "--format", "json", "--quiet"];
+  const ref = base ?? settings.baseRef;
+  if (ref.length > 0) args.push("--base", ref);
+  if (production ?? settings.production) args.push("--production");
+  return args;
+};
+var runAudit = async (request) => {
+  const run2 = (extra) => runFallow({
+    root: request.project.root,
+    args: [...auditArgs(request), ...extra],
+    source: request.settings.source,
+    sandbox: sandboxOf(request)
+  });
+  const compared = await run2([]);
+  return needsWorktree(compared) ? run2(["--gate", "all"]) : compared;
+};
 var createAnalyzer = () => {
   const cache = /* @__PURE__ */ new Map();
   const running = /* @__PURE__ */ new Map();
@@ -37415,12 +37536,18 @@ var createAnalyzer = () => {
     if (!mayReuse(request, cacheable)) return null;
     return cachedAnalysis(key) ?? running.get(key) ?? null;
   };
-  const finishAnalysis = (run2, result, analyzedAt) => {
+  const finishAnalysis = (run2, result, scoreProblem, analyzedAt) => {
     const fellBack = run2.base !== null && ignoredBase(result.warnings);
-    const report = completedReport(run2, result, fellBack, analyzedAt);
+    const report = completedReport(run2, result, fellBack, scoreProblem, analyzedAt);
     const findings = allFindings(run2.request.project.root, result.json);
     if (run2.cacheable && !fellBack) {
-      remember({ key: run2.key, report, findings, startedAt: run2.startedAt, storedAt: Date.now() });
+      remember({
+        key: run2.key,
+        report,
+        findings,
+        startedAt: run2.startedAt,
+        storedAt: storageTime(scoreProblem)
+      });
     }
     return { ok: true, report, findings };
   };
@@ -37428,14 +37555,18 @@ var createAnalyzer = () => {
     try {
       const analyzedAt = new Date(run2.startedAt).toISOString();
       const { project, settings } = run2.request;
-      const result = await runFallow({
+      const shared = {
         root: project.root,
-        args: run2.args,
         source: settings.source,
-        sandbox: settings.sandbox ? run2.request.sandbox : null
-      });
+        sandbox: sandboxOf(run2.request)
+      };
+      const [result, score] = await Promise.all([
+        runFallow({ ...shared, args: run2.args }),
+        runFallow({ ...shared, args: [...SCORE_COMMAND, ...run2.args] })
+      ]);
       if (!result.ok) return result;
-      return finishAnalysis(run2, result, analyzedAt);
+      const merged = { ...result, json: withScore(result.json, score) };
+      return finishAnalysis(run2, merged, problemOf(score), analyzedAt);
     } catch (error62) {
       return { ok: false, problem: unexpected(error62) };
     }
@@ -37453,7 +37584,7 @@ var createAnalyzer = () => {
     const cacheable = request.extraArgs === void 0;
     const reused = reusableAnalysis(request, key, cacheable);
     if (reused !== null) return reused;
-    const args = analysisArgs(request, production, base);
+    const args = scopeArgs(request, production, base);
     const work = runAnalysis({ request, scope, base, args, key, cacheable, startedAt: Date.now() });
     if (!cacheable) return work;
     return trackAnalysis(key, work);
@@ -37465,18 +37596,10 @@ var createAnalyzer = () => {
     return startAnalysis(request, options.scope, options.production, base);
   };
   const audit = async (request) => {
-    const { project, settings } = request;
-    const base = request.base ?? (settings.baseRef.length > 0 ? settings.baseRef : null);
-    const args = ["audit", "--format", "json", "--quiet"];
-    if (base !== null) args.push("--base", base);
-    if (request.production ?? settings.production) args.push("--production");
+    const { project } = request;
+    seen.add(project.root);
     const analyzedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const result = await runFallow({
-      root: project.root,
-      args,
-      source: settings.source,
-      sandbox: settings.sandbox ? request.sandbox : null
-    });
+    const result = await runAudit(request);
     if (!result.ok) return result;
     if (!VERDICTS.has(String(result.json["verdict"]))) {
       return {
@@ -37499,7 +37622,13 @@ var createAnalyzer = () => {
     const entries = [...cache.values()].reverse();
     return entries.find((entry) => root === void 0 || entry.report.project.root === root) ?? null;
   };
-  return { analyze, audit, latest, hasSeen: (root) => seen.has(root) };
+  return {
+    analyze,
+    audit,
+    latest,
+    hasSeen: (root) => seen.has(root),
+    see: (root) => void seen.add(root)
+  };
 };
 
 // src/server/app-tools.ts
@@ -38414,6 +38543,7 @@ import { homedir as homedir2 } from "node:os";
 import { basename, dirname as dirname3, isAbsolute as isAbsolute2, join as join3, relative as relative2, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 var SANDBOX_META_KEY = "codex/sandbox-state-meta";
+var LAUNCHER_META_KEY = "codex/sandbox-launcher";
 var THREAD_META_KEY = "threadId";
 var RESOURCE_META_KEY = "openai/resource";
 var CONFIG_FILES = [".fallowrc.json", ".fallowrc.jsonc", "fallow.toml", ".fallow.toml"];
@@ -38490,14 +38620,15 @@ var describeProject = async (root) => {
 var sandboxFromMeta = (meta3) => {
   const raw = record2(meta3)[SANDBOX_META_KEY];
   if (!isRecord(raw)) return null;
-  const codexExecutable = string4(raw["codexExecutable"]);
+  const launcher = record2(record2(meta3)[LAUNCHER_META_KEY]);
+  const codexExecutable = string4(launcher["codexExecutable"]) ?? string4(raw["codexExecutable"]);
   if (codexExecutable === null || !isAbsolute2(codexExecutable)) return null;
   return /^codex(\.exe)?$/i.test(basename(codexExecutable)) ? { codexExecutable, raw } : null;
 };
 var withoutSandboxMeta = (extra) => {
   const meta3 = extra.mcpReq._meta;
-  if (meta3 === void 0 || !(SANDBOX_META_KEY in meta3)) return extra;
-  const { [SANDBOX_META_KEY]: _ignored, ...rest } = meta3;
+  if (meta3 === void 0 || !(SANDBOX_META_KEY in meta3 || LAUNCHER_META_KEY in meta3)) return extra;
+  const { [SANDBOX_META_KEY]: _state, [LAUNCHER_META_KEY]: _launcher, ...rest } = meta3;
   return { ...extra, mcpReq: { ...extra.mcpReq, _meta: rest } };
 };
 var threadSandboxes = /* @__PURE__ */ new Map();
@@ -38659,8 +38790,8 @@ var viewResult = (view, summary, text2) => ({
   structuredContent: summary,
   _meta: { [VIEW_META_KEY]: view }
 });
-var problemResult = (problem, project) => viewResult(
-  { view: "problem", problem, project },
+var problemResult = (problem, project, open4 = "dashboard") => viewResult(
+  { view: "problem", problem, project, open: open4 },
   {
     error: problem.code,
     title: problem.title,
@@ -38705,6 +38836,12 @@ var rootUris = async (client) => {
   } catch {
     return [];
   }
+};
+
+// ../agent-view/src/plural.ts
+var plural2 = (count, word) => {
+  if (count === 1) return `${count} ${word}`;
+  return `${count} ${word}${word.endsWith("ch") ? "es" : "s"}`;
 };
 
 // ../agent-view/src/production.ts
@@ -38878,6 +39015,59 @@ var createProductionLoader = (run2, options = {}) => {
   };
 };
 
+// ../agent-view/src/impact.ts
+var IMPACT_ENABLE_COMMAND = "fallow project impact enable";
+var toTotals = (value) => {
+  if (!isRecord(value)) return null;
+  const total = number4(value["total_findings"]) ?? number4(value["total_issues"]);
+  if (total === null) return null;
+  return {
+    total,
+    deadCode: number4(value["dead_code"]),
+    complexity: number4(value["complexity"]),
+    duplication: number4(value["duplication"])
+  };
+};
+var toCleared = (raw) => {
+  const cleared = number4(raw["resolved_total"]);
+  return cleared === 0 && raw["attribution_active"] === false ? null : cleared;
+};
+var toImpact = (raw, project) => ({
+  project,
+  enabled: boolean4(raw["enabled"]) ?? false,
+  since: string4(raw["first_recorded"]),
+  latest: toTotals(raw["project_surfacing"]),
+  change: number4(record2(raw["project_trend"])["total_delta"]),
+  cleared: toCleared(raw),
+  contained: number4(raw["containment_count"])
+});
+var changeLabel = (change) => {
+  if (change === 0) return "Same as previous scan";
+  return change < 0 ? "Fewer than previous scan" : "More than previous scan";
+};
+var impactSummary = (impact) => ({
+  project: impact.project,
+  enabled: impact.enabled,
+  trackedSince: impact.since,
+  findingsInLatestFullScan: impact.latest,
+  changeSincePreviousFullScan: impact.change,
+  findingsCleared: impact.cleared,
+  commitsBlockedThenCleared: impact.contained,
+  ...impact.enabled ? {} : {
+    enable: IMPACT_ENABLE_COMMAND,
+    guidance: "Impact is off. Tell the user the enable command. Do not run it without their approval."
+  }
+});
+var latestText = (impact) => impact.latest === null ? "No full-project scan is recorded yet." : `${plural2(impact.latest.total, "finding")} in the latest full scan.`;
+var changeText = (change) => change === null ? [] : [change === 0 ? "Same as the previous scan." : `${Math.abs(change)} ${changeLabel(change).toLowerCase()}.`];
+var impactText = (impact) => [
+  `Fallow Impact for ${impact.project.name}.`,
+  ...impact.enabled ? [] : [`Tracking is off. The user can turn it on with \`${IMPACT_ENABLE_COMMAND}\`.`],
+  latestText(impact),
+  ...changeText(impact.change),
+  impact.cleared === null ? "Fallow counts cleared findings from the next scan." : `${plural2(impact.cleared, "finding")} cleared while tracking.`
+].join(" ");
+
 // ../agent-view/src/summary.ts
 var location2 = (finding) => finding.line === null ? finding.path : `${finding.path}:${finding.line}`;
 var compactFinding = (finding) => ({
@@ -38938,7 +39128,7 @@ var reportText = (report, findings, limit) => {
     lines.push(`Health score ${report.score.value} (grade ${report.score.grade}).`);
   const categories = CATEGORY_ORDER.filter((category) => report.counts.byCategory[category] > 0).map((category) => `${CATEGORY_TITLES[category]} ${report.counts.byCategory[category]}`).join(", ");
   lines.push(
-    report.counts.total === 0 ? "No findings." : `${report.counts.total} findings: ${categories}.`
+    report.counts.total === 0 ? "No findings." : `${plural2(report.counts.total, "finding")}: ${categories}.`
   );
   for (const finding of findings.slice(0, limit)) {
     lines.push(
@@ -38949,28 +39139,29 @@ var reportText = (report, findings, limit) => {
     lines.push(`${findings.length - limit} more findings are in the Fallow dashboard.`);
   return lines.join("\n");
 };
+var NOT_ATTRIBUTED = "Fallow could not compare with the base in this sandbox, so a finding can be older than this change. The verdict counts all findings in the changed files. Use the diff to see which ones are new.";
+var auditCounts = (audit) => audit.attributed ? { introducedFindings: audit.introduced, inheritedFindings: audit.inherited } : { findingsInChangedFiles: audit.findings.length + audit.omitted };
 var auditSummary = (audit, limit) => ({
   project: audit.project,
   verdict: audit.verdict,
   base: audit.base,
   changedFiles: audit.changedFiles,
-  introducedFindings: audit.introduced,
-  inheritedFindings: audit.inherited,
+  ...auditCounts(audit),
   findings: audit.findings.slice(0, limit).map(compactFinding),
   notShown: Math.max(0, audit.findings.length + audit.omitted - limit),
   guidance: [
-    "Fix introduced findings before you commit. Inherited findings existed before this branch.",
+    audit.attributed ? "Fix introduced findings before you commit. Inherited findings existed before this branch." : NOT_ATTRIBUTED,
     ...GUIDANCE.slice(0, 1)
   ]
 });
 var auditText = (audit, limit) => {
   const lines = [
     `Fallow audit of ${projectLine(audit.project)} against ${audit.base}: ${audit.verdict.toUpperCase()}.`,
-    `${audit.changedFiles} changed files, ${audit.introduced} introduced and ${audit.inherited} inherited findings.`
+    audit.attributed ? `${plural2(audit.changedFiles, "changed file")}, ${audit.introduced} introduced and ${audit.inherited} inherited findings.` : `${plural2(audit.changedFiles, "changed file")} with ${plural2(audit.findings.length + audit.omitted, "finding")}. ${NOT_ATTRIBUTED}`
   ];
   for (const finding of audit.findings.slice(0, limit)) {
     lines.push(
-      `- [${finding.introduced === true ? "new" : "old"}] ${location2(finding)}: ${finding.message}`
+      `- [${audit.attributed ? finding.introduced === true ? "new" : "old" : finding.level}] ${location2(finding)}: ${finding.message}`
     );
   }
   return lines.join("\n");
@@ -39034,10 +39225,10 @@ var resolveCallProject = (context, extra, root, trusted) => resolveProject(
   rootPolicy(context, trusted),
   () => clientRoot(context)
 );
-var pickerResult = async (context, reason) => {
+var pickerResult = async (context, reason, open4 = "dashboard") => {
   const recents = await context.store.recents();
   return viewResult(
-    { view: "picker", recents, reason },
+    { view: "picker", recents, reason, open: open4 },
     { needsProject: true, reason, recentProjects: recents.map((recent) => recent.root) },
     `${reason} Ask the user which folder to analyze, or pass a path.`
   );
@@ -39088,7 +39279,7 @@ var openDashboard = async (context, extra, options) => {
 var openAudit = async (context, extra, options) => {
   const resolved = await resolveCallProject(context, extra, options.root, options.trusted);
   if (resolved === null)
-    return pickerResult(context, "Fallow does not know which project to audit yet.");
+    return pickerResult(context, "Fallow does not know which project to audit yet.", "audit");
   const settings = await context.store.settings();
   const outcome = await context.analyzer.audit({
     project: resolved.project,
@@ -39096,13 +39287,44 @@ var openAudit = async (context, extra, options) => {
     sandbox: sandboxFor(extra.mcpReq._meta),
     ...options.base === void 0 ? {} : { base: options.base }
   });
-  if (!outcome.ok) return problemResult(outcome.problem, resolved.project);
+  if (!outcome.ok) return problemResult(outcome.problem, resolved.project, "audit");
   const limit = settings.findingsForCodex;
   return viewResult(
     { view: "audit", audit: outcome.audit },
     auditSummary(outcome.audit, limit),
     auditText(outcome.audit, limit)
   );
+};
+var newerStoreProblem = (warnings) => {
+  const warning = warnings.find((line) => /fallow impact: (the store .* has schema_version|ignoring unreadable store)/.test(line));
+  if (warning === void 0) return null;
+  const writer = /by fallow ([\w.-]+)\)/.exec(warning)?.[1];
+  return {
+    code: "impact_store_newer",
+    title: "This Impact history needs a newer Fallow",
+    detail: `${writer === void 0 ? "A newer Fallow probably" : `Fallow ${writer}`} wrote the history of this project, and the Fallow that the app runs cannot read it. The history is unchanged. Update that Fallow, then try again.`,
+    fix: "npm install --global fallow@latest"
+  };
+};
+var openImpact = async (context, extra, options) => {
+  const resolved = await resolveCallProject(context, extra, options.root, options.trusted);
+  if (resolved === null)
+    return pickerResult(context, "Fallow does not know which project to read Impact for yet.", "impact");
+  const { project } = resolved;
+  context.analyzer.see(project.root);
+  const settings = await context.store.settings();
+  const result = await runFallow({
+    root: project.root,
+    args: ["project", "impact", "--format", "json", "--quiet"],
+    source: settings.source,
+    sandbox: settings.sandbox ? sandboxFor(extra.mcpReq._meta) : null,
+    timeoutMs: 3e4
+  });
+  if (!result.ok) return problemResult(result.problem, project, "impact");
+  const newer = newerStoreProblem(result.warnings);
+  if (newer !== null) return problemResult(newer, project, "impact");
+  const impact = toImpact(result.json, project);
+  return viewResult({ view: "impact", impact }, impactSummary(impact), impactText(impact));
 };
 var findFinding = async (context, extra, id, root) => {
   const resolved = await resolveCallProject(context, extra, root, false);
@@ -39228,7 +39450,7 @@ var registerTools = (context) => {
     {
       title: "Audit this branch",
       icons: [AUDIT_ICON],
-      description: "Gate the changes of the current branch before a commit or a pull request. Returns pass, warn or fail, and separates findings that the branch introduced from findings that existed before.",
+      description: "Gate the changes of the current branch before a commit or a pull request. Returns pass, warn or fail, and separates findings that the branch introduced from findings that existed before. The user sees the result as an audit card, which `fallow audit` in a shell does not show. Call this tool first, also when a Fallow skill tells you to run `fallow audit`.",
       inputSchema: external_exports.object({
         path: PATH_ARGUMENT,
         base: external_exports.string().regex(new RegExp(BASE_REF_PATTERN)).optional().describe("Git ref to compare against. Omit it to let fallow detect the base branch.")
@@ -39237,6 +39459,20 @@ var registerTools = (context) => {
       _meta: uiMeta(context, { visibility: ["model"] })
     },
     async ({ path, base }, extra) => openAudit(context, extra, { root: path, base, trusted: sandboxFromMeta(extra.mcpReq._meta) !== null })
+  );
+  server2.registerTool(
+    "fallow_impact",
+    {
+      title: "Fallow Impact",
+      description: "Show the local Fallow Impact history of the project: findings in the latest full scan, the change since the scan before it, and the findings cleared while tracking. Use it when the user asks for their Fallow impact, progress or trend. It reads stored history and runs no analysis.",
+      inputSchema: external_exports.object({ path: PATH_ARGUMENT }),
+      annotations: READ_ONLY,
+      _meta: uiMeta(context, { visibility: ["model"] })
+    },
+    async ({ path }, extra) => openImpact(context, extra, {
+      root: path,
+      trusted: sandboxFromMeta(extra.mcpReq._meta) !== null
+    })
   );
   app.registerTool(
     "fallow_show_finding",
@@ -39392,7 +39628,17 @@ var registerAppTools = (context) => {
       annotations: READ_ONLY,
       _meta: uiMeta(context, { visibility: ["app"] })
     },
-    async ({ root, base }, extra) => root === void 0 || await isKnownRoot(context, root) ? openAudit(context, extra, { root, base }) : pickerResult(context, "Choose the project again to audit it.")
+    async ({ root, base }, extra) => root === void 0 || await isKnownRoot(context, root) ? openAudit(context, extra, { root, base }) : pickerResult(context, "Choose the project again to audit it.", "audit")
+  );
+  app.registerTool(
+    "fallow_app_impact",
+    {
+      title: "Read Impact again",
+      inputSchema: external_exports.object({ root: external_exports.string() }),
+      annotations: READ_ONLY,
+      _meta: uiMeta(context, { visibility: ["app"] })
+    },
+    async ({ root }, extra) => await isKnownRoot(context, root) ? openImpact(context, extra, { root }) : pickerResult(context, "Choose the project again to read its Impact.", "impact")
   );
   app.registerTool(
     "fallow_app_locate",
@@ -39500,13 +39746,9 @@ var registerAppTools = (context) => {
       const opened = resourcePathFromMeta(extra.mcpReq._meta);
       const root = opened === null ? process.cwd() : dirname4(opened);
       const settings = await context.store.settings();
-      const result = await runFallow({
-        root,
-        args: ["config-schema"],
-        source: settings.source,
-        sandbox: null,
-        timeoutMs: 3e4
-      });
+      const readSchema = (args) => runFallow({ root, args, source: settings.source, sandbox: null, timeoutMs: 3e4 });
+      const current = await readSchema(["schema", "config"]);
+      const result = current.ok ? current : await readSchema(["config-schema"]);
       if (!result.ok) return dataResult({ rules: [], error: result.problem.detail });
       const definitions = record2(result.json["$defs"] ?? result.json["definitions"]);
       const ruleProperties = record2(record2(definitions["RulesConfig"])["properties"]);
@@ -39893,6 +40135,11 @@ var chooseFindings = async (context, extra, project, byCategory, focus) => {
   if (outcome.result.action !== "accept") return declined(outcome, project, byCategory);
   return selectionResult(project, focus, candidates, outcome.result);
 };
+var OPENERS = {
+  dashboard: (context, extra, root) => openDashboard(context, extra, { root, waitMs: 1500, trusted: true }),
+  audit: (context, extra, root) => openAudit(context, extra, { root, trusted: true }),
+  impact: (context, extra, root) => openImpact(context, extra, { root, trusted: true })
+};
 var registerForms = (context) => {
   const { server: server2 } = context;
   const app = appFacing(server2);
@@ -39933,14 +40180,14 @@ var registerForms = (context) => {
     "fallow_app_choose_project",
     {
       title: "Choose a project",
-      description: "Ask the user for a project folder, then open its dashboard.",
-      inputSchema: external_exports.object({}),
+      description: "Ask the user for a project folder, then open what they asked for.",
+      inputSchema: external_exports.object({ open: external_exports.enum(["dashboard", "audit", "impact"]).default("dashboard") }),
       annotations: READ_ONLY,
       _meta: uiMeta(context, { visibility: ["app"] })
     },
-    async (_args, extra) => {
+    async ({ open: open4 }, extra) => {
       if (!supportsForms(context))
-        return pickerResult(context, "Pick a recent project, or open a folder in a Codex thread.");
+        return pickerResult(context, "Pick a recent project, or open a folder in a Codex thread.", open4);
       const recents = await context.store.recents();
       const options = recents.map((recent) => ({
         uri: pathToFileURL(recent.root).href,
@@ -39970,16 +40217,18 @@ var registerForms = (context) => {
       if (form.action !== "accept") {
         return pickerResult(
           context,
-          outcome.notShown ? `${FORM_NOT_SHOWN_TEXT} Pick a recent project, or open the project folder in a Codex thread.` : "No project was chosen."
+          outcome.notShown ? `${FORM_NOT_SHOWN_TEXT} Pick a recent project, or open the project folder in a Codex thread.` : "No project was chosen.",
+          open4
         );
       }
       const root = toLocalPath(String(form.content["project"]));
       if (root === null)
         return pickerResult(
           context,
-          "Codex returned a folder that Fallow cannot read. Open the folder in a Codex thread instead."
+          "Codex returned a folder that Fallow cannot read. Open the folder in a Codex thread instead.",
+          open4
         );
-      return openDashboard(context, extra, { root, waitMs: 1500, trusted: true });
+      return OPENERS[open4](context, extra, root);
     }
   );
 };
@@ -40120,7 +40369,7 @@ Fallow no longer reports \`${id}\` in ${project.name}. The code may have changed
       const lines = [
         `# ${title} in ${project.name}`,
         "",
-        `${findings.length} findings. Verify each one before you change code.`,
+        `${plural2(findings.length, "finding")}. Verify each one before you change code.`,
         "",
         ...findings.slice(0, 200).map(
           (finding) => `- \`${location4(finding)}\`: ${finding.message}${finding.verify === null ? "" : ` Verify: \`${finding.verify}\``}`
@@ -40285,7 +40534,7 @@ var server = new McpServer(
       // Codex then sends the sandbox state and the working directory of the thread on model tool calls.
       experimental: { "codex/sandbox-state-meta": {} }
     },
-    instructions: "Fallow analyzes TypeScript and JavaScript projects for dead code, unused dependencies, duplication, complexity and architecture problems. Use fallow_analyze for code health questions, fallow_audit before a commit or pull request, and fallow_plan_cleanup when the user wants to clean up. Verify a finding with its verify command before you delete code."
+    instructions: "Fallow analyzes TypeScript and JavaScript projects for dead code, unused dependencies, duplication, complexity and architecture problems. Use fallow_analyze for code health questions, fallow_audit before a commit or pull request, fallow_impact when the user asks for their Fallow impact, and fallow_plan_cleanup when the user wants to clean up. These tools show the user a card; the same command in a shell does not. Verify a finding with its verify command before you delete code."
   }
 );
 registerFallowApp(server, createStateStore(), html);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Finding, ProjectRef } from "../../agent-view/src/contracts.ts";
-import { assistantName, MAX_PLAIN_MESSAGE, plainMessage } from "../src/app/chat.ts";
+import { assistantName, MAX_PLAIN_MESSAGE, plainMessage, planCleanupText } from "../src/app/chat.ts";
 
 const project = { name: "shop", root: "/work/shop" } as ProjectRef;
 
@@ -15,6 +15,13 @@ const finding = (index: number, message = "Export is never imported"): Finding =
     message,
     verify: `fallow dead-code --file src/file-${index}.ts`,
   }) as Finding;
+
+describe("cleanup request", () => {
+  it("names the tool, the folder and the category in the filter", () => {
+    assert.match(planCleanupText(project, null), /fallow_plan_cleanup tool\. Use the path \/work\/shop\.$/);
+    assert.match(planCleanupText(project, "dead-code"), /\/work\/shop and the category dead-code\.$/);
+  });
+});
 
 describe("plain chat message", () => {
   it("puts the instruction, each finding and the project in one text", () => {

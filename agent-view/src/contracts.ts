@@ -127,6 +127,8 @@ export interface AuditResult {
   analyzedAt: string;
   durationMs: number;
   fallowVersion: string;
+  /** False when fallow could not compare with the base. Then no finding is known to be new or old. */
+  attributed: boolean;
   introduced: number;
   inherited: number;
   findings: Finding[];

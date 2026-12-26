@@ -443,15 +443,21 @@ const FindingLocation = ({
   </section>
 );
 
-const FindingVerification = ({ command }: { command: string | null }): JSX.Element | null => {
-  if (command === null) return null;
+/** A dynamic import can make code look unused. It does not change a complexity or duplication result. */
+const DYNAMIC_IMPORT_CATEGORIES: ReadonlySet<Finding["category"]> = new Set(["dead-code", "dependencies"]);
+
+const FindingVerification = ({ finding }: Pick<DetailProps, "finding">): JSX.Element | null => {
+  if (finding.verify === null) return null;
   return (
     <section class="f-detail-section">
       <h3>Verify first</h3>
       <p class="f-muted">
-        Static analysis cannot see dynamic imports. This command shows the evidence.
+        {DYNAMIC_IMPORT_CATEGORIES.has(finding.category)
+          ? "Static analysis cannot see dynamic imports. "
+          : null}
+        This command shows the evidence.
       </p>
-      <CommandLine command={command} />
+      <CommandLine command={finding.verify} />
     </section>
   );
 };
@@ -459,7 +465,9 @@ const FindingVerification = ({ command }: { command: string | null }): JSX.Eleme
 const FindingFix = ({ action }: { action: Finding["actions"][number] }): JSX.Element => (
   <li>
     <Icon name={action.autoFixable ? "wand" : "chevronRight"} size={14} />
-    <span>{action.description}</span>
+    <span>
+      <Message text={action.description} />
+    </span>
     {action.autoFixable ? <span class="f-badge">Auto-fix</span> : null}
   </li>
 );
@@ -468,7 +476,7 @@ const FindingSuppression = ({ action }: { action: Finding["actions"][number] }):
   <li class="f-muted">
     <Icon name="info" size={14} />
     <span>
-      {action.description}
+      <Message text={action.description} />
       {action.comment === null ? null : (
         <>
           {" "}
@@ -507,7 +515,11 @@ const ExplanationText = ({
   muted?: boolean;
 }): JSX.Element | null => {
   if (text === null || text === undefined) return null;
-  return <p class={muted ? "f-muted" : undefined}>{text}</p>;
+  return (
+    <p class={muted ? "f-muted" : undefined}>
+      <Message text={text} />
+    </p>
+  );
 };
 
 const ExplanationDocs = ({
@@ -571,7 +583,7 @@ export const FindingDetail = ({
         onAttach={onAttach}
       />
       <FindingLocation host={host} project={project} finding={finding} snippet={snippet} />
-      <FindingVerification command={finding.verify} />
+      <FindingVerification finding={finding} />
       <FindingRemedies finding={finding} />
       <ProductionSection host={host} project={project} finding={finding} />
       <section class="f-detail-section">

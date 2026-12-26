@@ -1,3 +1,4 @@
+import { plural } from "../../../agent-view/src/plural.ts";
 import { ResourceTemplate } from "@modelcontextprotocol/server";
 import type { ReadResourceResult } from "@modelcontextprotocol/server";
 import { createMentions, type OpenAIMentionItem } from "@openai/mcp-extensions/server";
@@ -196,7 +197,7 @@ export const registerMentions = (context: ServerContext): void => {
       const lines = [
         `# ${title} in ${project.name}`,
         "",
-        `${findings.length} findings. Verify each one before you change code.`,
+        `${plural(findings.length, "finding")}. Verify each one before you change code.`,
         "",
         ...findings
           .slice(0, 200)

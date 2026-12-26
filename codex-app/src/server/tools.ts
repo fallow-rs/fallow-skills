@@ -5,13 +5,15 @@ import {
   type OpenAIUiToolMetadata,
 } from "@openai/mcp-extensions/server";
 import { z } from "zod";
-import type { Finding, ProjectRef, Report } from "../../../agent-view/src/contracts.ts";
+import type { FallowProblem, Finding, ProjectRef, Report } from "../../../agent-view/src/contracts.ts";
 import type { Analysis } from "./analysis.ts";
 import { appFacing, clientRoot, isKnownRoot, problemResult, READ_ONLY, viewResult, type Extra, type ServerContext } from "./context.ts";
-import { fallowVersion } from "./fallow-cli.ts";
+import { fallowVersion, runFallow } from "./fallow-cli.ts";
 import { AUDIT_ICON, SIDEBAR_ICON } from "./icons.ts";
 import { resolveProject, sandboxFor, sandboxFromMeta, type ResolvedProject } from "./project.ts";
 import { BASE_REF_PATTERN } from "./state.ts";
+import type { OpenTarget } from "../shared/contracts.ts";
+import { impactSummary, impactText, toImpact } from "../../../agent-view/src/impact.ts";
 import { auditSummary, auditText, findingMarkdown, reportSummary, reportText } from "../../../agent-view/src/summary.ts";
 
 type Visibility = Array<"model" | "app">;
@@ -67,10 +69,11 @@ const resolveCallProject = (
 export const pickerResult = async (
   context: ServerContext,
   reason: string,
+  open: OpenTarget = "dashboard",
 ): Promise<CallToolResult> => {
   const recents = await context.store.recents();
   return viewResult(
-    { view: "picker", recents, reason },
+    { view: "picker", recents, reason, open },
     { needsProject: true, reason, recentProjects: recents.map((recent) => recent.root) },
     `${reason} Ask the user which folder to analyze, or pass a path.`,
   );
@@ -149,7 +152,7 @@ export const openAudit = async (
 ): Promise<CallToolResult> => {
   const resolved = await resolveCallProject(context, extra, options.root, options.trusted);
   if (resolved === null)
-    return pickerResult(context, "Fallow does not know which project to audit yet.");
+    return pickerResult(context, "Fallow does not know which project to audit yet.", "audit");
   const settings = await context.store.settings();
   const outcome = await context.analyzer.audit({
     project: resolved.project,
@@ -157,13 +160,55 @@ export const openAudit = async (
     sandbox: sandboxFor(extra.mcpReq._meta),
     ...(options.base === undefined ? {} : { base: options.base }),
   });
-  if (!outcome.ok) return problemResult(outcome.problem, resolved.project);
+  if (!outcome.ok) return problemResult(outcome.problem, resolved.project, "audit");
   const limit = settings.findingsForCodex;
   return viewResult(
     { view: "audit", audit: outcome.audit },
     auditSummary(outcome.audit, limit),
     auditText(outcome.audit, limit),
   );
+};
+
+/**
+ * An older fallow cannot read a history that a newer one wrote. It warns and prints an empty
+ * history, which would look like "nothing recorded yet".
+ */
+const newerStoreProblem = (warnings: readonly string[]): FallowProblem | null => {
+  const warning = warnings.find((line) => /fallow impact: (the store .* has schema_version|ignoring unreadable store)/.test(line));
+  if (warning === undefined) return null;
+  const writer = /by fallow ([\w.-]+)\)/.exec(warning)?.[1];
+  return {
+    code: "impact_store_newer",
+    title: "This Impact history needs a newer Fallow",
+    detail: `${writer === undefined ? "A newer Fallow probably" : `Fallow ${writer}`} wrote the history of this project, and the Fallow that the app runs cannot read it. The history is unchanged. Update that Fallow, then try again.`,
+    fix: "npm install --global fallow@latest",
+  };
+};
+
+/** Reads the stored Impact history. It starts no analysis and never turns tracking on. */
+export const openImpact = async (
+  context: ServerContext,
+  extra: Extra,
+  options: { root?: string | undefined; trusted?: boolean },
+): Promise<CallToolResult> => {
+  const resolved = await resolveCallProject(context, extra, options.root, options.trusted);
+  if (resolved === null)
+    return pickerResult(context, "Fallow does not know which project to read Impact for yet.", "impact");
+  const { project } = resolved;
+  context.analyzer.see(project.root);
+  const settings = await context.store.settings();
+  const result = await runFallow({
+    root: project.root,
+    args: ["project", "impact", "--format", "json", "--quiet"],
+    source: settings.source,
+    sandbox: settings.sandbox ? sandboxFor(extra.mcpReq._meta) : null,
+    timeoutMs: 30_000,
+  });
+  if (!result.ok) return problemResult(result.problem, project, "impact");
+  const newer = newerStoreProblem(result.warnings);
+  if (newer !== null) return problemResult(newer, project, "impact");
+  const impact = toImpact(result.json, project);
+  return viewResult({ view: "impact", impact }, impactSummary(impact), impactText(impact));
 };
 
 /** Finds one finding in the newest report of a project, and runs fallow when no report exists yet. */
@@ -324,7 +369,7 @@ export const registerTools = (context: ServerContext): void => {
       title: "Audit this branch",
       icons: [AUDIT_ICON],
       description:
-        "Gate the changes of the current branch before a commit or a pull request. Returns pass, warn or fail, and separates findings that the branch introduced from findings that existed before.",
+        "Gate the changes of the current branch before a commit or a pull request. Returns pass, warn or fail, and separates findings that the branch introduced from findings that existed before. The user sees the result as an audit card, which `fallow audit` in a shell does not show. Call this tool first, also when a Fallow skill tells you to run `fallow audit`.",
       inputSchema: z.object({
         path: PATH_ARGUMENT,
         base: z
@@ -337,6 +382,23 @@ export const registerTools = (context: ServerContext): void => {
       _meta: uiMeta(context, { visibility: ["model"] }),
     },
     async ({ path, base }, extra) => openAudit(context, extra, { root: path, base, trusted: sandboxFromMeta(extra.mcpReq._meta) !== null }),
+  );
+
+  server.registerTool(
+    "fallow_impact",
+    {
+      title: "Fallow Impact",
+      description:
+        "Show the local Fallow Impact history of the project: findings in the latest full scan, the change since the scan before it, and the findings cleared while tracking. Use it when the user asks for their Fallow impact, progress or trend. It reads stored history and runs no analysis.",
+      inputSchema: z.object({ path: PATH_ARGUMENT }),
+      annotations: READ_ONLY,
+      _meta: uiMeta(context, { visibility: ["model"] }),
+    },
+    async ({ path }, extra) =>
+      openImpact(context, extra, {
+        root: path,
+        trusted: sandboxFromMeta(extra.mcpReq._meta) !== null,
+      }),
   );
 
   app.registerTool(

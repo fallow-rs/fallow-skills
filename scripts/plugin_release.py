@@ -688,6 +688,8 @@ DIRECTORY_INSTALL_REWRITES: dict[str, tuple[tuple[str, str], ...]] = {
         ),
     ),
     "skills/fallow-review/SKILL.md": (
+        # The directory package has no app, so it has no `fallow_audit` tool.
+        (r"(?ms)^## Show the audit card\n.*?(?=^## )", ""),
         (r"(?m)^(## Check the report version\n)", "## Prerequisites\n\n" + _MISSING_FALLOW + r"\n\n\1"),
     ),
     "skills/fallow-mutation/SKILL.md": (
