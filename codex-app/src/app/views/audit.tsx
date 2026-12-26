@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import type { AuditResult, Finding } from "../../../../agent-view/src/contracts.ts";
+import { plural } from "../../../../agent-view/src/plural.ts";
 import type { ViewPayload } from "../../shared/contracts.ts";
 import { Button, EmptyState, Icon, relativeTime } from "../components/ui.tsx";
 import type { Host } from "../host.ts";
@@ -37,7 +38,7 @@ const auditScope = ({ project, changedFiles }: AuditResult): string => {
   const name = project.branch === null ? project.name : `${project.name} on ${project.branch}`;
   return changedFiles === 0
     ? `${name} · no files changed since`
-    : `${name} · ${changedFiles} changed files against`;
+    : `${name} · ${plural(changedFiles, "changed file")} against`;
 };
 
 const AuditVerdict = ({
@@ -115,7 +116,7 @@ const AuditFilters = ({
           icon="sparkle"
           onClick={() =>
             void host.send(
-              `Fix the ${introduced.length} findings that this branch introduced, then run the Fallow audit again.`,
+              `Fix ${plural(introduced.length, "finding")} that this branch introduced, then run the Fallow audit again.`,
               introduced,
               audit.project,
             )

@@ -1,3 +1,4 @@
+import { plural } from "./plural.ts";
 import { CATEGORY_ORDER, CATEGORY_TITLES } from "./categories.ts";
 import type { AuditResult, Finding, ProjectRef, Report } from "./contracts.ts";
 
@@ -79,7 +80,7 @@ export const reportText = (report: Report, findings: Finding[], limit: number): 
     .map((category) => `${CATEGORY_TITLES[category]} ${report.counts.byCategory[category]}`)
     .join(", ");
   lines.push(
-    report.counts.total === 0 ? "No findings." : `${report.counts.total} findings: ${categories}.`,
+    report.counts.total === 0 ? "No findings." : `${plural(report.counts.total, "finding")}: ${categories}.`,
   );
   for (const finding of findings.slice(0, limit)) {
     lines.push(
@@ -126,8 +127,8 @@ export const auditText = (audit: AuditResult, limit: number): string => {
   const lines = [
     `Fallow audit of ${projectLine(audit.project)} against ${audit.base}: ${audit.verdict.toUpperCase()}.`,
     audit.attributed
-      ? `${audit.changedFiles} changed files, ${audit.introduced} introduced and ${audit.inherited} inherited findings.`
-      : `${audit.changedFiles} changed files with ${audit.findings.length + audit.omitted} findings. ${NOT_ATTRIBUTED}`,
+      ? `${plural(audit.changedFiles, "changed file")}, ${audit.introduced} introduced and ${audit.inherited} inherited findings.`
+      : `${plural(audit.changedFiles, "changed file")} with ${plural(audit.findings.length + audit.omitted, "finding")}. ${NOT_ATTRIBUTED}`,
   ];
   for (const finding of audit.findings.slice(0, limit)) {
     lines.push(

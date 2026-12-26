@@ -1,3 +1,4 @@
+import { plural } from "./plural.ts";
 import type { ProjectRef } from "./contracts.ts";
 import { boolean, isRecord, number, record, string, type Json } from "./json.ts";
 
@@ -80,7 +81,7 @@ export const impactSummary = (impact: Impact) => ({
 const latestText = (impact: Impact): string =>
   impact.latest === null
     ? "No full-project scan is recorded yet."
-    : `${impact.latest.total} findings in the latest full scan.`;
+    : `${plural(impact.latest.total, "finding")} in the latest full scan.`;
 
 const changeText = (change: number | null): string[] =>
   change === null ? [] : [change === 0 ? "Same as the previous scan." : `${Math.abs(change)} ${changeLabel(change).toLowerCase()}.`];
@@ -93,5 +94,5 @@ export const impactText = (impact: Impact): string =>
     ...changeText(impact.change),
     impact.cleared === null
       ? "Fallow counts cleared findings from the next scan."
-      : `${impact.cleared} ${impact.cleared === 1 ? "finding" : "findings"} cleared while tracking.`,
+      : `${plural(impact.cleared, "finding")} cleared while tracking.`,
   ].join(" ");

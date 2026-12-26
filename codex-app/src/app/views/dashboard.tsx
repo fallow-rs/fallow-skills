@@ -1,3 +1,4 @@
+import { plural } from "../../../../agent-view/src/plural.ts";
 import type { JSX } from "preact";
 import {
   useEffect,
@@ -728,7 +729,7 @@ const Overview = ({
               <span>findings</span>
             </p>
             <p class="f-subtle">
-              {report.counts.byLevel.error} errors · {report.counts.byLevel.warn} warnings
+              {plural(report.counts.byLevel.error, "error")} · {plural(report.counts.byLevel.warn, "warning")}
             </p>
           </div>
           <CategoryBar counts={counts} onSelect={(category) => onCategory(category)} />
@@ -918,7 +919,7 @@ const Insights = ({ report }: { report: Report }): JSX.Element => {
               <li key={hotspot.path}>
                 <PathLabel path={hotspot.path} />
                 <span class="f-ranked-text">
-                  {hotspot.commits} commits · {hotspot.trend}
+                  {plural(hotspot.commits, "commit")} · {hotspot.trend}
                   {hotspot.fanIn === null ? "" : ` · ${hotspot.fanIn} dependents`}
                 </span>
                 <span

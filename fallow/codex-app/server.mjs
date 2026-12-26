@@ -10778,8 +10778,8 @@ var error43 = () => {
       case "not_multiple_of":
         return `N\xFAmero inv\xE1lido: deve ser m\xFAltiplo de ${issue2.divisor}`;
       case "unrecognized_keys": {
-        const plural2 = issue2.keys.length > 1 ? "s" : "";
-        return `Chave${plural2} inv\xE1lida${plural2}: ${joinValues(issue2.keys, ", ")}`;
+        const plural3 = issue2.keys.length > 1 ? "s" : "";
+        return `Chave${plural3} inv\xE1lida${plural3}: ${joinValues(issue2.keys, ", ")}`;
       }
       case "invalid_key":
         return `Entrada inv\xE1lida n${translateOriginWithArticle(issue2.origin, "definite")}`;
@@ -10923,8 +10923,8 @@ var error44 = () => {
       case "not_multiple_of":
         return `N\xFAmero inv\xE1lido: deve ser m\xFAltiplo de ${issue2.divisor}`;
       case "unrecognized_keys": {
-        const plural2 = issue2.keys.length > 1 ? "s" : "";
-        return `Chave${plural2} inv\xE1lida${plural2}: ${joinValues(issue2.keys, ", ")}`;
+        const plural3 = issue2.keys.length > 1 ? "s" : "";
+        return `Chave${plural3} inv\xE1lida${plural3}: ${joinValues(issue2.keys, ", ")}`;
       }
       case "invalid_key":
         return `Entrada inv\xE1lida n${translateOriginWithArticle(issue2.origin, "definite")}`;
@@ -38835,6 +38835,12 @@ var rootUris = async (client) => {
   }
 };
 
+// ../agent-view/src/plural.ts
+var plural2 = (count, word) => {
+  if (count === 1) return `${count} ${word}`;
+  return `${count} ${word}${word.endsWith("ch") ? "es" : "s"}`;
+};
+
 // ../agent-view/src/production.ts
 var NAME_MAX = 160;
 var TEXT_MAX = 400;
@@ -39049,14 +39055,14 @@ var impactSummary = (impact) => ({
     guidance: "Impact is off. Tell the user the enable command. Do not run it without their approval."
   }
 });
-var latestText = (impact) => impact.latest === null ? "No full-project scan is recorded yet." : `${impact.latest.total} findings in the latest full scan.`;
+var latestText = (impact) => impact.latest === null ? "No full-project scan is recorded yet." : `${plural2(impact.latest.total, "finding")} in the latest full scan.`;
 var changeText = (change) => change === null ? [] : [change === 0 ? "Same as the previous scan." : `${Math.abs(change)} ${changeLabel(change).toLowerCase()}.`];
 var impactText = (impact) => [
   `Fallow Impact for ${impact.project.name}.`,
   ...impact.enabled ? [] : [`Tracking is off. The user can turn it on with \`${IMPACT_ENABLE_COMMAND}\`.`],
   latestText(impact),
   ...changeText(impact.change),
-  impact.cleared === null ? "Fallow counts cleared findings from the next scan." : `${impact.cleared} ${impact.cleared === 1 ? "finding" : "findings"} cleared while tracking.`
+  impact.cleared === null ? "Fallow counts cleared findings from the next scan." : `${plural2(impact.cleared, "finding")} cleared while tracking.`
 ].join(" ");
 
 // ../agent-view/src/summary.ts
@@ -39119,7 +39125,7 @@ var reportText = (report, findings, limit) => {
     lines.push(`Health score ${report.score.value} (grade ${report.score.grade}).`);
   const categories = CATEGORY_ORDER.filter((category) => report.counts.byCategory[category] > 0).map((category) => `${CATEGORY_TITLES[category]} ${report.counts.byCategory[category]}`).join(", ");
   lines.push(
-    report.counts.total === 0 ? "No findings." : `${report.counts.total} findings: ${categories}.`
+    report.counts.total === 0 ? "No findings." : `${plural2(report.counts.total, "finding")}: ${categories}.`
   );
   for (const finding of findings.slice(0, limit)) {
     lines.push(
@@ -39148,7 +39154,7 @@ var auditSummary = (audit, limit) => ({
 var auditText = (audit, limit) => {
   const lines = [
     `Fallow audit of ${projectLine(audit.project)} against ${audit.base}: ${audit.verdict.toUpperCase()}.`,
-    audit.attributed ? `${audit.changedFiles} changed files, ${audit.introduced} introduced and ${audit.inherited} inherited findings.` : `${audit.changedFiles} changed files with ${audit.findings.length + audit.omitted} findings. ${NOT_ATTRIBUTED}`
+    audit.attributed ? `${plural2(audit.changedFiles, "changed file")}, ${audit.introduced} introduced and ${audit.inherited} inherited findings.` : `${plural2(audit.changedFiles, "changed file")} with ${plural2(audit.findings.length + audit.omitted, "finding")}. ${NOT_ATTRIBUTED}`
   ];
   for (const finding of audit.findings.slice(0, limit)) {
     lines.push(
@@ -40360,7 +40366,7 @@ Fallow no longer reports \`${id}\` in ${project.name}. The code may have changed
       const lines = [
         `# ${title} in ${project.name}`,
         "",
-        `${findings.length} findings. Verify each one before you change code.`,
+        `${plural2(findings.length, "finding")}. Verify each one before you change code.`,
         "",
         ...findings.slice(0, 200).map(
           (finding) => `- \`${location4(finding)}\`: ${finding.message}${finding.verify === null ? "" : ` Verify: \`${finding.verify}\``}`
