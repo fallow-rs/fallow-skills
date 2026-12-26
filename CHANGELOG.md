@@ -27,6 +27,7 @@ All notable changes to this project will be documented in this file.
 - **Plan cleanup** on the dashboard works when the host shows no form. In Claude the button did nothing, and in Codex with Full access it showed only a notice. The button now asks the assistant to plan the cleanup in the chat.
 - The app waits for a cleanup form or a long analysis. It stopped after one minute with "Request timed out", also while you filled in the form.
 - The finding page and the next steps show code names as code. The finding page mentions dynamic imports only for unused code and dependencies.
+- The Fallow app uses the `name` of a `package.json` in chat messages only when it is a valid package name. A repository could put an instruction for the assistant in that field.
 - **Audit again** works after a restart of the app server. It asked for the project before.
 - The skills in the Claude directory bundle no longer install or download a program. When `fallow` or `cargo-fallow` is missing, they refer the user to the install section of the README, which names one exact release of each tool. The marketplace plugin does not change.
 - The Claude directory bundle no longer links to CLI reference pages on GitHub. Those pages now name the `fallow` command that prints the reference, or hold the full text. The bundle README no longer gives the install command of the marketplace plugin.

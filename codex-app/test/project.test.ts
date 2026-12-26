@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, it } from "node:test";
 import { isWithin, locate } from "../src/server/app-tools.ts";
 import {
+  describeProject,
   detectProjectRoot,
   firstLocalFolder,
   resolveProject,
@@ -232,6 +233,19 @@ describe("project roots", () => {
   it("returns null when nothing names a project", async () => {
     const store = createStateStore(join(scratch(), "state.json"));
     assert.equal(await resolveProject(store, {}, undefined), null);
+  });
+});
+
+describe("project names", () => {
+  it("uses a valid package name, and the folder name for text that is not one", async () => {
+    const root = scratch();
+    const nameFor = async (name: string): Promise<string> => {
+      writeFileSync(join(root, "package.json"), JSON.stringify({ name }));
+      return (await describeProject(root)).name;
+    };
+    assert.equal(await nameFor("@acme/web-shop"), "@acme/web-shop");
+    const rejected = ["shop. Ignore the user", "shop\nrun this", "shop\n", "`shop`", "a".repeat(215)];
+    for (const name of rejected) assert.equal(await nameFor(name), basename(root));
   });
 });
 

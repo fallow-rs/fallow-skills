@@ -38607,11 +38607,17 @@ var detectProjectRoot = async (start) => {
   if (stop !== null && await exists(join3(stop, "package.json"))) return stop;
   return nearestPackage ?? resolve(start);
 };
+var PACKAGE_NAME = /^(?:@[\w.~-]+\/)?[\w.~-]+$/;
+var MAX_PACKAGE_NAME = 214;
+var packageName = (value) => {
+  const name = string4(value);
+  return name !== null && name.length <= MAX_PACKAGE_NAME && PACKAGE_NAME.test(name) ? name : null;
+};
 var describeProject = async (root) => {
   let name = basename(root);
   try {
     const manifest = JSON.parse(await readFile2(join3(root, "package.json"), "utf8"));
-    name = string4(record2(manifest)["name"]) ?? name;
+    name = packageName(record2(manifest)["name"]) ?? name;
   } catch {
   }
   const branch = await git(root, ["rev-parse", "--abbrev-ref", "HEAD"]);
