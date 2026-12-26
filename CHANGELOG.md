@@ -24,7 +24,7 @@ All notable changes to this project will be documented in this file.
 - **Try again** and the project picker open the view that you asked for, not always the dashboard.
 - The dashboard says why it has no health score when Fallow cannot calculate one.
 - An audit request in Codex shows the audit card. The `fallow-review` skill now calls the app tool `fallow_audit` before it runs `fallow` in a shell.
-- **Plan cleanup** on the dashboard opens the cleanup form in current ChatGPT releases. Codex declined the form that the button opened, so the button now asks Codex in the chat to open it. In Claude, which has no such form, the button did nothing. It now asks Claude to plan the cleanup.
+- **Plan cleanup** on the dashboard works when the host shows no form. In Claude the button did nothing, and in Codex with Full access it showed only a notice. The button now asks the assistant to plan the cleanup in the chat.
 - The finding page and the next steps show code names as code. The finding page mentions dynamic imports only for unused code and dependencies.
 - **Audit again** works after a restart of the app server. It asked for the project before.
 - The skills in the Claude directory bundle no longer install or download a program. When `fallow` or `cargo-fallow` is missing, they refer the user to the install section of the README, which names one exact release of each tool. The marketplace plugin does not change.

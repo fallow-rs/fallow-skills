@@ -40217,7 +40217,7 @@ var registerForms = (context) => {
       if (form.action !== "accept") {
         return pickerResult(
           context,
-          outcome.notShown ? `Codex did not show the form. Pick a recent project, or open the project folder in a Codex thread.` : "No project was chosen.",
+          outcome.notShown ? `${FORM_NOT_SHOWN_TEXT} Pick a recent project, or open the project folder in a Codex thread.` : "No project was chosen.",
           open4
         );
       }

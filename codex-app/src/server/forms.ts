@@ -30,8 +30,7 @@ const supportsForms = (context: ServerContext): boolean => {
 
 /**
  * An answer faster than this means the host declined the form without showing it. Codex does that
- * in Full access mode (approval policy `never`), unless the host enables form input there. It also
- * does that when a button of the app calls the tool.
+ * in Full access mode (approval policy `never`), unless the host enables form input there.
  */
 const FORM_NOT_SHOWN_MS = 1000;
 
@@ -493,7 +492,7 @@ export const registerForms = (context: ServerContext): void => {
         return pickerResult(
           context,
           outcome.notShown
-            ? `Codex did not show the form. Pick a recent project, or open the project folder in a Codex thread.`
+            ? `${FORM_NOT_SHOWN_TEXT} Pick a recent project, or open the project folder in a Codex thread.`
             : "No project was chosen.",
           open,
         );
