@@ -23,7 +23,7 @@
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/ext-apps": "^2.0.4",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "@openai/mcp-extensions": "^0.2.1",
     "jsonc-parser": "^3.3.1",
     "preact": "^11.2.0",
