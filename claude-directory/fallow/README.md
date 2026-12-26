@@ -49,14 +49,7 @@ For Rust, install [cargo-fallow](https://crates.io/crates/cargo-fallow):
 cargo install --locked cargo-fallow@0.7.3
 ```
 
-## The full plugin
-
-The plugin in the fallow-rs/fallow-skills marketplace adds the interactive
-Fallow dashboard, a commit gate and a statusline command:
-
-```text
-/plugin install fallow --marketplace fallow-rs/fallow-skills
-```
+## More information
 
 See the [Fallow privacy policy](https://fallow.tools/privacy) and the
 [plugin documentation](https://fallow.tools/plugins). The plugin is MIT

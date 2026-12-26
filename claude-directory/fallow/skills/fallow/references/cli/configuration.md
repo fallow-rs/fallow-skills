@@ -1,1 +1,10 @@
-[Read the full configuration reference](https://github.com/fallow-rs/fallow/blob/30f5585827ea66df7ab2a293eea8c9b032e85f7b/npm/fallow/skills/fallow/references/cli/configuration.md).
+# Configuration File Format
+
+Get the reference from the installed `fallow`:
+
+```bash
+fallow schema config
+fallow config show
+```
+
+The first command prints the JSON Schema of the config file. The second command prints the configuration of the project.

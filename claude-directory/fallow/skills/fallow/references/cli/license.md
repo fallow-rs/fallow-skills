@@ -1,1 +1,7 @@
-[Read the full license reference](https://github.com/fallow-rs/fallow/blob/30f5585827ea66df7ab2a293eea8c9b032e85f7b/npm/fallow/skills/fallow/references/cli/license.md).
+# `license`: Manage the Fallow Cloud License
+
+Get the reference from the installed `fallow`:
+
+```bash
+fallow license --help
+```

@@ -651,6 +651,9 @@ DIRECTORY_INSTALL_STEP = re.compile(
 _MISSING_FALLOW = DIRECTORY_MISSING_TOOL.format(tool="fallow")
 # For each skill file, the instructions to rewrite: a pattern and its replacement. Each pattern must match.
 DIRECTORY_INSTALL_REWRITES: dict[str, tuple[tuple[str, str], ...]] = {
+    "skills/fallow/references/cli/ci-integration.md": (
+        (r" \(e\.g\., `pnpm add -D` vs `npm install --save-dev`\)", ""),
+    ),
     "skills/fallow/SKILL.md": (
         (
             r"(?m)^Install Fallow if it is not on PATH: `npm install -g fallow`[^\n]+\. ",
@@ -743,6 +746,32 @@ DIRECTORY_CI_NOTE = (
     "of the job. With Yarn Plug'n'Play, on Windows, or in a workspace package without its own `node_modules`, "
     "use the runner of the package manager, for example `pnpm exec fallow`."
 )
+# The bundle has a text limit. For these pages, it names the commands of the installed CLI that print the reference.
+DIRECTORY_CLI_HELP: dict[str, tuple[str, ...]] = {
+    "audit": ("fallow audit --help",),
+    "configuration": ("fallow schema config", "fallow config show"),
+    "coverage": ("fallow coverage --help",),
+    "dead-code": ("fallow dead-code --help",),
+    "duplication": ("fallow duplication --help",),
+    "environment-variables": ("fallow schema",),
+    "fix": ("fallow fix --help",),
+    "global-flags": ("fallow --help",),
+    "health": ("fallow health --help",),
+    "license": ("fallow license --help",),
+    "list": (
+        "fallow project info --help",
+        "fallow project workspaces --help",
+        "fallow project boundaries --help",
+    ),
+    "mutation": ("fallow mutation --help",),
+    "security": ("fallow security --help",),
+}
+DIRECTORY_CLI_HELP_NOTES = {
+    "configuration": "The first command prints the JSON Schema of the config file. "
+    "The second command prints the configuration of the project.",
+    "environment-variables": "Read the `environment_variables` object in the JSON output.",
+}
+
 DIRECTORY_README = """# Fallow Code Analysis
 
 Fallow helps Claude keep TypeScript and JavaScript codebases clean without
@@ -794,19 +823,24 @@ For Rust, install [cargo-fallow](https://crates.io/crates/cargo-fallow):
 cargo install --locked cargo-fallow@{cargo_fallow_version}
 ```
 
-## The full plugin
-
-The plugin in the fallow-rs/fallow-skills marketplace adds the interactive
-Fallow dashboard, a commit gate and a statusline command:
-
-```text
-/plugin install fallow --marketplace fallow-rs/fallow-skills
-```
+## More information
 
 See the [Fallow privacy policy](https://fallow.tools/privacy) and the
 [plugin documentation](https://fallow.tools/plugins). The plugin is MIT
 licensed.
 """
+
+
+def _directory_cli_help(topic: str, content: bytes) -> bytes:
+    """A short page with the title of the full page and the commands that print the reference."""
+    title = content.decode("utf-8").splitlines()[0]
+    if not title.startswith("# "):
+        raise ReleaseError(f"skills/fallow/references/cli/{topic}.md does not start with a title")
+    commands = "\n".join(DIRECTORY_CLI_HELP[topic])
+    page = f"{title}\n\nGet the reference from the installed `fallow`:\n\n```bash\n{commands}\n```\n"
+    if note := DIRECTORY_CLI_HELP_NOTES.get(topic):
+        page += f"\n{note}\n"
+    return page.encode()
 
 
 def _directory_markdown(relative: Path, content: bytes) -> bytes:
@@ -907,7 +941,8 @@ def check_directory_rewrites(repo_root: Path) -> None:
     skills_root = repo_root / PLUGIN_ROOT
     problems = []
     for name in sorted({path.relative_to(skills_root).as_posix() for path in (skills_root / "skills").rglob("*.md")}
-                       | DIRECTORY_INSTALL_REWRITES.keys()):
+                       | DIRECTORY_INSTALL_REWRITES.keys()
+                       | {f"skills/fallow/references/cli/{topic}.md" for topic in DIRECTORY_CLI_HELP}):
         path = skills_root / name
         if not path.is_file():
             problems.append(f"{name}: missing file")
@@ -955,7 +990,6 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
         ).encode(),
         "assets/icon.png": (plugin_root / "assets/icon.png").read_bytes(),
     }
-    commit = None
     for skill in sorted((plugin_root / "skills").iterdir()):
         if not skill.is_dir() or skill.name in DIRECTORY_SKILL_EXCLUDES:
             continue
@@ -966,7 +1000,6 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
             if path.is_symlink() or path.suffix not in DIRECTORY_FILE_TYPES:
                 raise ReleaseError(f"The directory bundle cannot hold {relative.as_posix()}")
             content = path.read_bytes()
-            # Keep each local link valid. Large command pages live at the same revision as the skill.
             if relative.as_posix() == "skills/fallow/references/cli/agent.md":
                 command = (
                     b"fallow setup agent"
@@ -982,14 +1015,9 @@ def _directory_bundle_files(repo_root: Path) -> dict[str, bytes]:
             elif (
                 relative.parent == Path("skills/fallow/references/cli")
                 and path.suffix == ".md"
-                and len(content) > 4 * 1024
+                and path.stem in DIRECTORY_CLI_HELP
             ):
-                if commit is None:
-                    commit = _load_json(repo_root / "source-lock.json").get("commit")
-                    if not isinstance(commit, str) or not re.fullmatch(r"[a-f0-9]{40}", commit):
-                        raise ReleaseError("Expected a full commit SHA in source-lock.json")
-                url = f"https://github.com/fallow-rs/fallow/blob/{commit}/npm/fallow/{relative.as_posix()}"
-                content = f"[Read the full {path.stem} reference]({url}).\n".encode()
+                content = _directory_cli_help(path.stem, content)
             elif path.suffix == ".md":
                 content, _ = _without_install_steps(relative, _directory_markdown(relative, content))
             files[relative.as_posix()] = content

@@ -339,6 +339,15 @@ class PluginReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ReleaseError, r"fallow-cloud-setup/SKILL\.md: Run the commands"):
             check_directory_rewrites(self.root)
 
+    def test_directory_bundle_does_not_send_the_reader_to_another_plugin_or_to_pages_on_github(self):
+        root = Path(__file__).resolve().parents[1]
+        bundle = build_directory_bundle(root, self.root / "directory")
+        self.assertNotRegex((bundle / "README.md").read_text(encoding="utf-8"), r"/plugin |marketplace")
+        for page in (bundle / "skills/fallow/references/cli").glob("*.md"):
+            text = page.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("# "), str(page))
+            self.assertNotIn("github.com/fallow-rs/fallow/blob", text, str(page))
+
     def test_directory_limits_text_before_replacing_the_bundle(self):
         self._write("LICENSE", "MIT License\n")
         (self.root / "fallow/skills/fallow/hooks/run.sh").unlink()
@@ -347,8 +356,9 @@ class PluginReleaseTest(unittest.TestCase):
         self._write("fallow/" + topic, "# Audit\n" + "x" * 8000)
         bundle = build_directory_bundle(self.root)
         page = (bundle / topic).read_text()
-        self.assertIn("blob/" + "a" * 40 + "/npm/fallow/" + topic, page)
-        self.assertLess(len(page), 4096)
+        self.assertTrue(page.startswith("# Audit\n"))
+        self.assertIn("\nfallow audit --help\n", page)
+        self.assertNotIn("xxx", page)
         self._write("fallow/skills/fallow/SKILL.md", "é" * 260000)
         with self.assertRaisesRegex(ReleaseError, "500 KiB"):
             build_directory_bundle(self.root)
