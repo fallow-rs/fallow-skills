@@ -1,1 +1,1 @@
-[Read the full security reference](https://github.com/fallow-rs/fallow/blob/ba261db6433616dd12b8e860bb8971c6e52eb4b1/npm/fallow/skills/fallow/references/cli/security.md).
+[Read the full security reference](https://github.com/fallow-rs/fallow/blob/30f5585827ea66df7ab2a293eea8c9b032e85f7b/npm/fallow/skills/fallow/references/cli/security.md).
