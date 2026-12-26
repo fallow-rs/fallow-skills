@@ -3,9 +3,9 @@ import { boolean, isRecord, number, record, string, type Json } from "./json.ts"
 
 export interface ImpactTotals {
   total: number;
-  deadCode: number;
-  complexity: number;
-  duplication: number;
+  deadCode: number | null;
+  complexity: number | null;
+  duplication: number | null;
 }
 
 /** The local Impact history of one project, read from `fallow project impact --format json`. */
@@ -18,10 +18,10 @@ export interface Impact {
   latest: ImpactTotals | null;
   /** Findings now minus findings in the full-project run before it. Negative is better. */
   change: number | null;
-  /** Findings that disappeared while tracking was on. */
-  cleared: number;
+  /** Findings that disappeared while tracking was on. Null until fallow has a run to compare with. */
+  cleared: number | null;
   /** Commits that the gate blocked and that passed later. */
-  contained: number;
+  contained: number | null;
 }
 
 /** The command that turns on tracking for one project. Only the user may run it. */
@@ -34,10 +34,15 @@ const toTotals = (value: unknown): ImpactTotals | null => {
   if (total === null) return null;
   return {
     total,
-    deadCode: number(value["dead_code"]) ?? 0,
-    complexity: number(value["complexity"]) ?? 0,
-    duplication: number(value["duplication"]) ?? 0,
+    deadCode: number(value["dead_code"]),
+    complexity: number(value["complexity"]),
+    duplication: number(value["duplication"]),
   };
+};
+
+const toCleared = (raw: Json): number | null => {
+  const cleared = number(raw["resolved_total"]);
+  return cleared === 0 && raw["attribution_active"] === false ? null : cleared;
 };
 
 export const toImpact = (raw: Json, project: ProjectRef): Impact => ({
@@ -46,8 +51,8 @@ export const toImpact = (raw: Json, project: ProjectRef): Impact => ({
   since: string(raw["first_recorded"]),
   latest: toTotals(raw["project_surfacing"]),
   change: number(record(raw["project_trend"])["total_delta"]),
-  cleared: number(raw["resolved_total"]) ?? 0,
-  contained: number(raw["containment_count"]) ?? 0,
+  cleared: toCleared(raw),
+  contained: number(raw["containment_count"]),
 });
 
 /** The trend in words, without the number: the view shows the number next to it. */
@@ -86,5 +91,7 @@ export const impactText = (impact: Impact): string =>
     ...(impact.enabled ? [] : [`Tracking is off. The user can turn it on with \`${IMPACT_ENABLE_COMMAND}\`.`]),
     latestText(impact),
     ...changeText(impact.change),
-    `${impact.cleared} findings cleared while tracking.`,
+    impact.cleared === null
+      ? "Fallow counts cleared findings from the next scan."
+      : `${impact.cleared} ${impact.cleared === 1 ? "finding" : "findings"} cleared while tracking.`,
   ].join(" ");

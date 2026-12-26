@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { impactText, toImpact } from "../src/impact.ts";
 import { toAudit, toReport } from "../src/normalize.ts";
+import { auditText } from "../src/summary.ts";
 
 const fixture = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8"));
@@ -14,7 +15,8 @@ const report = (raw: Record<string, unknown>) =>
 
 describe("Fallow 4 reports", () => {
   it("keeps every finding of a combined run, each with its own id", () => {
-    const { findings, counts } = report(fixture("combined-v4.json"));
+    const combined = fixture("combined-v4.json");
+    const { findings, counts } = report(combined);
     assert.deepEqual(
       [...new Set(findings.map((finding) => finding.rule))].sort(),
       [
@@ -29,7 +31,11 @@ describe("Fallow 4 reports", () => {
         "unused-type",
       ],
     );
-    assert.equal(new Set(findings.map((finding) => finding.id)).size, counts.total);
+    const ids = (["dead_code", "architecture", "duplication", "health"] as const).flatMap((section) =>
+      ((combined[section] as { findings?: Array<{ finding_id: string }> } | undefined)?.findings ?? []).map((row) => row.finding_id),
+    );
+    assert.deepEqual(findings.map((finding) => finding.id).sort(), ids.sort());
+    assert.equal(counts.total, ids.length);
     const unusedExport = findings.find((finding) => finding.symbol === "formatPercent");
     assert.equal(unusedExport?.line, 3);
     assert.equal(unusedExport?.level, "error");
@@ -51,6 +57,53 @@ describe("Fallow 4 reports", () => {
     assert.equal(finding?.category, "architecture");
     assert.equal(finding?.level, "warn");
     assert.equal(finding?.related.length, 2);
+  });
+
+  it("keeps other rules and the severity of the duplication and health sections", () => {
+    const row = (rule: string, severity: string, details: object) => ({
+      rule,
+      finding_id: rule,
+      severity,
+      location: { path: "a.ts", line: 1 },
+      actions: [],
+      details,
+    });
+    const { findings } = report({
+      duplication: {
+        findings: [
+          row("code-duplication", "error", { instances: [{ file: "a.ts", start_line: 1, end_line: 9 }] }),
+          row("stale-suppression", "error", { path: "a.ts" }),
+        ],
+      },
+      health: {
+        findings: [row("long-file", "warn", { name: "<file>", line_count: 27, max_file_lines: 10, cyclomatic: 0 })],
+      },
+    });
+    assert.deepEqual(
+      findings.map(({ rule, level, category }) => [rule, level, category]).sort(),
+      [
+        ["code-duplication", "error", "duplication"],
+        ["long-file", "warn", "complexity"],
+        ["stale-suppression", "error", "hygiene"],
+      ],
+    );
+    const longFile = findings.find((finding) => finding.rule === "long-file");
+    assert.equal(longFile?.message, "The file has 27 lines. The limit is 10.");
+    assert.equal(longFile?.symbol, null);
+  });
+
+  it("gives two anonymous functions on one line their own Fallow 3 ids", () => {
+    const item = { path: "a.ts", line: 1, name: "<arrow>", exceeded: "crap", severity: "high" };
+    const { findings } = report({ health: { findings: [{ ...item, col: 4 }, { ...item, col: 30 }] } });
+    assert.equal(new Set(findings.map((finding) => finding.id)).size, 2);
+  });
+
+  it("does not call findings new or old when the audit has no comparison", () => {
+    const raw = fixture("audit-v4.json");
+    const audit = toAudit({ ...raw, attribution: { gate: "all" } }, project, analyzedAt);
+    assert.equal(audit.attributed, false);
+    assert.match(auditText(audit, 10), /could not compare with the base/);
+    assert.doesNotMatch(auditText(audit, 10), /introduced|\[old\]|\[new\]/);
   });
 
   it("shows the introduced finding of a failed audit", () => {
@@ -77,10 +130,18 @@ describe("toImpact", () => {
     }
   });
 
+  it("does not claim zero cleared findings before fallow can count them", () => {
+    const impact = toImpact({ enabled: true, resolved_total: 0, attribution_active: false }, project);
+    assert.equal(impact.cleared, null);
+    assert.match(impactText(impact), /counts cleared findings from the next scan/);
+    assert.equal(toImpact({ enabled: true, resolved_total: 0, attribution_active: true }, project).cleared, 0);
+  });
+
   it("does not report zero findings when no full scan is recorded, and says that tracking is off", () => {
     const impact = toImpact({ enabled: false }, project);
     assert.equal(impact.latest, null);
     assert.equal(impact.change, null);
+    assert.equal(impact.cleared, null);
     assert.match(impactText(impact), /Tracking is off.*No full-project scan is recorded yet/);
   });
 });

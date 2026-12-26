@@ -10,7 +10,7 @@ export type FallowSource = "auto" | "project" | "path" | "npx";
 
 /**
  * The opaque `codex/sandbox-state-meta` object that Codex sends on model tool calls.
- * Only `codexExecutable` is read. The object is forwarded unchanged, as the Codex contract requires.
+ * `raw` is forwarded unchanged, as the Codex contract requires. `codexExecutable` starts the sandbox.
  */
 export interface SandboxState {
   codexExecutable: string;
@@ -510,11 +510,14 @@ const failureProblem = (result: Spawned, sandboxed: boolean, display: string): F
   };
 };
 
+/** A log line of fallow, for example `0.005s  WARN fallow impact: ...`. */
+const TRACE_WARNING = /^[\d.]+s\s+WARN\s/;
+
 const outputWarnings = (stderr: string): string[] =>
   stderr
     .split("\n")
     .map((line) => line.trim())
-    .filter((line, index, all) => line.startsWith("Warning:") && all.indexOf(line) === index);
+    .filter((line, index, all) => (line.startsWith("Warning:") || TRACE_WARNING.test(line)) && all.indexOf(line) === index);
 
 const readRunOutput = (
   result: Spawned,

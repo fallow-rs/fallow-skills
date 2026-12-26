@@ -19,6 +19,10 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - The Fallow app works with Fallow 4. The dashboard, the thread tab and the config editor stopped with an error, because Fallow 4 removed `fallow --score` and `fallow config-schema`. A branch audit showed its verdict but no findings, because Fallow 4 reports findings in a new format.
+- The Fallow app runs the project's own fallow again in current Codex releases. Codex 0.180 moved the path of its sandbox program to a new field. The app did not read that field, so it used the global fallow, or reported that fallow was not installed.
+- The Fallow app can audit changes in the Codex sandbox. Codex keeps `.git` read-only there, so Fallow cannot compare with the base branch. The app then shows all findings in the changed files and says that it cannot tell which ones are new.
+- **Try again** and the project picker open the view that you asked for, not always the dashboard.
+- The dashboard says why it has no health score when Fallow cannot calculate one.
 - **Audit again** works after a restart of the app server. It asked for the project before.
 - The skills in the Claude directory bundle no longer install or download a program. When `fallow` or `cargo-fallow` is missing, they refer the user to the install section of the README, which names one exact release of each tool. The marketplace plugin does not change.
 - The Claude directory bundle no longer links to CLI reference pages on GitHub. Those pages now name the `fallow` command that prints the reference, or hold the full text. The bundle README no longer gives the install command of the marketplace plugin.

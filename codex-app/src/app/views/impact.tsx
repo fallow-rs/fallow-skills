@@ -51,6 +51,22 @@ const footnote = ({ since }: Impact): string =>
 /** Tracking can be off while an older history exists, so the figures do not depend on `enabled`. */
 const hasHistory = (impact: Impact): boolean => impact.since !== null;
 
+const ImpactFigures = ({ impact }: { impact: Impact }): JSX.Element | null =>
+  impact.enabled || hasHistory(impact) ? (
+    <dl class="f-impact-figures">
+      {figuresOf(impact).map((figure) => (
+        <FigureRow key={figure.label} {...figure} />
+      ))}
+    </dl>
+  ) : null;
+
+const ImpactStatus = ({ impact }: { impact: Impact }): JSX.Element | null => {
+  if (!impact.enabled) return <ImpactOff />;
+  return impact.latest === null ? (
+    <p class="f-subtle">The numbers appear after the next full Fallow scan.</p>
+  ) : null;
+};
+
 export const ImpactView = ({
   host,
   impact,
@@ -90,17 +106,8 @@ export const ImpactView = ({
           />
         </div>
       </header>
-      {impact.enabled ? null : <ImpactOff />}
-      {impact.enabled || hasHistory(impact) ? (
-        <dl class="f-impact-figures">
-          {figuresOf(impact).map((figure) => (
-            <FigureRow key={figure.label} {...figure} />
-          ))}
-        </dl>
-      ) : null}
-      {impact.enabled && impact.latest === null ? (
-        <p class="f-subtle">The numbers appear after the next full Fallow scan.</p>
-      ) : null}
+      <ImpactStatus impact={impact} />
+      <ImpactFigures impact={impact} />
       <footer class="f-impact-footer">
         <p class="f-subtle">{footnote(impact)}</p>
         <Button size="sm" busy={busy === "open"} onClick={() => void load("open", "fallow_app_run")}>

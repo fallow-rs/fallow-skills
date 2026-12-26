@@ -267,8 +267,8 @@ describe(
     const result = listed.structuredContent as { found: boolean; path: string; production: { status: string } };
     assert.equal(result.found, true);
     assert.equal(result.path, "src/money.ts");
-    // Fallow 3.31 has no `inspect --cloud`, and later releases have no key here. The app shows a status, never zeros.
-    assert.ok(result.production.status !== "ok", result.production.status);
+    // Fallow 3.31 has no `inspect --cloud`, and later releases have no key or no repository here. The app shows a status, never zeros.
+    assert.ok(["cli_unsupported", "no_key", "unavailable"].includes(result.production.status), result.production.status);
     const unlisted = (await client.callTool({
       name: "fallow_app_production",
       arguments: { root: project, path: "src/index.ts" },

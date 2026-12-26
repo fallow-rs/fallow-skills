@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { describe, it } from "node:test";
+import { createAnalyzer } from "../src/server/analysis.ts";
+import type { AppSettings } from "../src/server/state.ts";
 import { ruleCategory } from "../src/app/config-rules.ts";
 import { parseRoute } from "../src/app/route.ts";
 import { parseSarif } from "../src/app/sarif.ts";
@@ -53,6 +55,47 @@ const run = (root: string) => {
     runFallow({ root, args, source: "project", sandbox, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
 };
 
+const SETTINGS: AppSettings = {
+  scope: "full",
+  baseRef: "",
+  production: false,
+  source: "auto",
+  sandbox: true,
+  findingsForCodex: 20,
+};
+
+const requestFor = (root: string) => ({
+  project: { root, name: "demo", branch: "main" },
+  settings: SETTINGS,
+  sandbox: fakeSandbox(root).sandbox,
+});
+
+describe("analyzer", { skip: IS_WINDOWS ? "uses POSIX shell scripts as fake binaries" : false }, () => {
+  it("says why a report has no score, and runs again the next time", async () => {
+    const root = projectWithFallow(
+      `echo run >> runs.txt; case "$*" in *health*) echo '{"error":true,"message":"no score today"}'; exit 2;; *) echo '{"kind":"combined"}';; esac`,
+    );
+    const analyzer = createAnalyzer();
+    const first = await analyzer.analyze(requestFor(root));
+    assert.ok(first.ok);
+    assert.equal(first.report.score, null);
+    assert.match(first.report.notices.join(" "), /health score.*no score today/);
+    assert.ok(analyzer.latest(root) !== null);
+    await analyzer.analyze(requestFor(root));
+    assert.equal(readFileSync(join(root, "runs.txt"), "utf8").trim().split("\n").length, 4);
+  });
+
+  it("audits all findings when the sandbox refuses the worktree of the base", async () => {
+    const root = projectWithFallow(
+      `case "$*" in *"--gate all"*) echo '{"kind":"audit","verdict":"warn","attribution":{"gate":"all"}}';; *) echo '{"error":true,"message":"could not create a temporary worktree for base ref main"}'; exit 2;; esac`,
+    );
+    const outcome = await createAnalyzer().audit(requestFor(root));
+    assert.ok(outcome.ok, JSON.stringify(outcome));
+    assert.equal(outcome.audit.verdict, "warn");
+    assert.equal(outcome.audit.attributed, false);
+  });
+});
+
 describe("runFallow", { skip: IS_WINDOWS ? "uses POSIX shell scripts as fake binaries" : false }, () => {
   it("accepts JSON on stdout even when fallow exits 1 for findings", async () => {
     const result = await run(projectWithFallow(`echo '{"kind":"combined","version":"9.9.9"}'; exit 1`))();
@@ -66,6 +109,13 @@ describe("runFallow", { skip: IS_WINDOWS ? "uses POSIX shell scripts as fake bin
     assert.ok(!result.ok);
     assert.equal(result.problem.code, "fallow_error");
     assert.match(result.problem.detail, /unknown revision/);
+  });
+
+  it("keeps the log line that says a newer fallow wrote the Impact history", async () => {
+    const line = "0.005s  WARN fallow impact: the store at /x.json has schema_version 4000 (newest record by fallow 4.0.1)";
+    const result = await run(projectWithFallow(`echo '   ${line}' >&2; echo '{"kind":"impact"}'`))();
+    assert.ok(result.ok);
+    assert.deepEqual(result.warnings, [line]);
   });
 
   it("fails on exit code 2 even with JSON on stdout", async () => {

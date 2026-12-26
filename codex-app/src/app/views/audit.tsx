@@ -14,6 +14,25 @@ const VERDICT_COPY: Record<AuditResult["verdict"], { title: string; body: string
   fail: { title: "Fix before you commit", body: "This branch adds findings that fail the gate." },
 };
 
+const NOT_COMPARED =
+  "These are all findings in the changed files. Fallow could not compare with the base in this sandbox, so some can be older than this change.";
+
+const AuditStats = ({ audit }: { audit: AuditResult }): JSX.Element => {
+  const stats: Array<[string, number]> = audit.attributed
+    ? [["Introduced", audit.introduced], ["Inherited", audit.inherited]]
+    : [["Findings", audit.findings.length + audit.omitted]];
+  return (
+    <div class="f-audit-stats">
+      {[...stats, ["Changed files", audit.changedFiles] as const].map(([label, value]) => (
+        <div class="f-stat" key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 export const AuditView = ({
   host,
   audit,
@@ -77,7 +96,7 @@ export const AuditView = ({
               : `${audit.changedFiles} changed files against `}
             <code>{audit.baseDescription ?? audit.base}</code> · {relativeTime(audit.analyzedAt)}
           </p>
-          {audit.changedFiles === 0 ? null : <p class="f-subtle">{copy.body}</p>}
+          {audit.changedFiles === 0 ? null : <p class="f-subtle">{audit.attributed ? copy.body : NOT_COMPARED}</p>}
         </div>
         <Button
           size="sm"
@@ -89,26 +108,14 @@ export const AuditView = ({
         />
       </section>
 
-      <div class="f-audit-stats">
-        <div class="f-stat">
-          <dt>Introduced</dt>
-          <dd>{audit.introduced}</dd>
-        </div>
-        <div class="f-stat">
-          <dt>Inherited</dt>
-          <dd>{audit.inherited}</dd>
-        </div>
-        <div class="f-stat">
-          <dt>Changed files</dt>
-          <dd>{audit.changedFiles}</dd>
-        </div>
-      </div>
+      <AuditStats audit={audit} />
 
       {audit.findings.length === 0 ? (
         <EmptyState icon="check" title="No findings in the changed files" />
       ) : (
         <>
           <div class="f-filters">
+            {audit.attributed ? (
             <div class="f-segmented" role="group" aria-label="Findings">
               <button
                 type="button"
@@ -127,6 +134,7 @@ export const AuditView = ({
                 All {audit.findings.length}
               </button>
             </div>
+            ) : null}
             {host.canMessage && introduced.length > 0 ? (
               <Button
                 size="sm"
@@ -161,7 +169,7 @@ export const AuditView = ({
             }
             onOpen={setDetail}
             groupBy="file"
-            showIntroduced
+            showIntroduced={audit.attributed}
           />
         </>
       )}

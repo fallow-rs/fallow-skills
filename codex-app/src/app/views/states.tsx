@@ -1,21 +1,29 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { FallowProblem, ProjectRef, Report } from "../../../../agent-view/src/contracts.ts";
-import type { RecentProject, ViewPayload } from "../../shared/contracts.ts";
+import type { OpenTarget, RecentProject, ViewPayload } from "../../shared/contracts.ts";
 import { Button, CommandLine, FallowMark, Icon, relativeTime, Spinner } from "../components/ui.tsx";
 import { viewOf, type Host } from "../host.ts";
 
 type OnView = (view: ViewPayload | null) => void;
 
+/** The app tool that opens each target. Only the dashboard caches a report, so only it needs `force`. */
+const openTarget = (host: Host, target: OpenTarget, root: string, force = false): Promise<ViewPayload | null> => {
+  if (target === "dashboard") return host.callView("fallow_app_run", force ? { root, force } : { root });
+  return host.callView(target === "audit" ? "fallow_app_audit" : "fallow_app_impact", { root });
+};
+
 export const Picker = ({
   host,
   recents,
   reason,
+  target = "dashboard",
   onView,
 }: {
   host: Host;
   recents: RecentProject[];
   reason: string;
+  target?: OpenTarget | undefined;
   onView: OnView;
 }): JSX.Element => {
   const [busy, setBusy] = useState<string | null>(null);
@@ -23,7 +31,7 @@ export const Picker = ({
   const open = async (root: string): Promise<void> => {
     setBusy(root);
     try {
-      onView(await host.callView("fallow_app_run", { root }));
+      onView(await openTarget(host, target, root));
     } finally {
       setBusy(null);
     }
@@ -32,7 +40,7 @@ export const Picker = ({
   const choose = async (): Promise<void> => {
     setBusy("choose");
     try {
-      onView(await host.callView("fallow_app_choose_project"));
+      onView(await host.callView("fallow_app_choose_project", { open: target }));
     } finally {
       setBusy(null);
     }
@@ -173,11 +181,13 @@ export const ProblemView = ({
   host,
   problem,
   project,
+  target = "dashboard",
   onView,
 }: {
   host: Host;
   problem: FallowProblem;
   project: ProjectRef | null;
+  target?: OpenTarget | undefined;
   onView: OnView;
 }): JSX.Element => {
   const [busy, setBusy] = useState(false);
@@ -185,7 +195,7 @@ export const ProblemView = ({
     if (project === null) return;
     setBusy(true);
     try {
-      onView(await host.callView("fallow_app_run", { root: project.root, force: true }));
+      onView(await openTarget(host, target, project.root, true));
     } finally {
       setBusy(false);
     }

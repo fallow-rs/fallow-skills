@@ -140,7 +140,7 @@ export const registerAppTools = (context: ServerContext): void => {
     async ({ root, base }, extra) =>
       root === undefined || (await isKnownRoot(context, root))
         ? openAudit(context, extra, { root, base })
-        : pickerResult(context, "Choose the project again to audit it."),
+        : pickerResult(context, "Choose the project again to audit it.", "audit"),
   );
 
   app.registerTool(
@@ -154,7 +154,7 @@ export const registerAppTools = (context: ServerContext): void => {
     async ({ root }, extra) =>
       (await isKnownRoot(context, root))
         ? openImpact(context, extra, { root })
-        : pickerResult(context, "Choose the project again to read its Impact."),
+        : pickerResult(context, "Choose the project again to read its Impact.", "impact"),
   );
 
   app.registerTool(

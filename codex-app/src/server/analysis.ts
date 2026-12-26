@@ -130,7 +130,7 @@ const scopeArgs = (
  */
 const SCORE_COMMAND = ["health", "--score", "--hotspots"];
 
-/** Adds the score to a combined report. Without a score run, the report shows no score. */
+/** Adds the score to a combined report. Without a score, the report shows a notice instead. */
 const withScore = (combined: Json, score: RunResult): Json =>
   score.ok
     ? {
@@ -143,6 +143,7 @@ const completedReport = (
   run: AnalysisRun,
   result: Extract<RunResult, { ok: true }>,
   fellBack: boolean,
+  scoreProblem: FallowProblem | null,
   analyzedAt: string,
 ): Report => ({
   ...toReport(result.json, {
@@ -151,12 +152,18 @@ const completedReport = (
     base: fellBack ? null : run.base,
     analyzedAt,
   }),
-  notices: fellBack
-    ? [
-        `Fallow could not find the base ${run.base}, so this report covers the whole project. Set the base branch in the plugin settings.`,
-      ]
-    : [],
+  notices: [
+    ...(fellBack
+      ? [
+          `Fallow could not find the base ${run.base}, so this report covers the whole project. Set the base branch in the plugin settings.`,
+        ]
+      : []),
+    ...(scoreProblem === null ? [] : [`Fallow could not calculate the health score. ${scoreProblem.detail}`]),
+  ],
 });
+
+const needsWorktree = (result: RunResult): boolean =>
+  !result.ok && /could not create a temporary worktree/.test(result.problem.detail);
 
 /** Runs fallow, keeps the latest reports in memory, and joins concurrent runs for the same key. */
 export const createAnalyzer = (): AnalyzerMethods => {
@@ -201,15 +208,18 @@ export const createAnalyzer = (): AnalyzerMethods => {
   const finishAnalysis = (
     run: AnalysisRun,
     result: Extract<RunResult, { ok: true }>,
+    scoreProblem: FallowProblem | null,
     analyzedAt: string,
   ): Analysis => {
     // fallow analyzes the whole project when it cannot resolve the base.
     // Say so, and do not label the full report as changed files.
     const fellBack = run.base !== null && ignoredBase(result.warnings);
-    const report = completedReport(run, result, fellBack, analyzedAt);
+    const report = completedReport(run, result, fellBack, scoreProblem, analyzedAt);
     const findings = allFindings(run.request.project.root, result.json);
     if (run.cacheable && !fellBack) {
-      remember({ key: run.key, report, findings, startedAt: run.startedAt, storedAt: Date.now() });
+      // A report without a score stays available to the other tools, but the next analysis runs again.
+      const storedAt = scoreProblem === null ? Date.now() : 0;
+      remember({ key: run.key, report, findings, startedAt: run.startedAt, storedAt });
     }
     return { ok: true, report, findings };
   };
@@ -228,7 +238,8 @@ export const createAnalyzer = (): AnalyzerMethods => {
         runFallow({ ...shared, args: [...SCORE_COMMAND, ...run.args] }),
       ]);
       if (!result.ok) return result;
-      return finishAnalysis(run, { ...result, json: withScore(result.json, score) }, analyzedAt);
+      const merged = { ...result, json: withScore(result.json, score) };
+      return finishAnalysis(run, merged, score.ok ? null : score.problem, analyzedAt);
     } catch (error) {
       return { ok: false, problem: unexpected(error) };
     }
@@ -275,12 +286,16 @@ export const createAnalyzer = (): AnalyzerMethods => {
     if (base !== null) args.push("--base", base);
     if (request.production ?? settings.production) args.push("--production");
     const analyzedAt = new Date().toISOString();
-    const result = await runFallow({
-      root: project.root,
-      args,
-      source: settings.source,
-      sandbox: settings.sandbox ? request.sandbox : null,
-    });
+    const run = (extra: string[]): Promise<RunResult> =>
+      runFallow({
+        root: project.root,
+        args: [...args, ...extra],
+        source: settings.source,
+        sandbox: settings.sandbox ? request.sandbox : null,
+      });
+    const compared = await run([]);
+    // The Codex sandbox keeps `.git` read-only, so fallow cannot check out the base to compare with.
+    const result = needsWorktree(compared) ? await run(["--gate", "all"]) : compared;
     if (!result.ok) return result;
     if (!VERDICTS.has(String(result.json["verdict"]))) {
       return {

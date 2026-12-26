@@ -248,7 +248,9 @@ const titled = (rule: string): RuleInfo => {
   return { rule, title: title.charAt(0).toUpperCase() + title.slice(1), category: "hygiene" };
 };
 
-const RULES_BY_ID = new Map(Object.values(CHECK_RULES).map((info) => [info.rule, info]));
+const LONG_FILE_RULE: RuleInfo = { rule: "long-file", title: "Long file", category: "complexity" };
+
+const RULES_BY_ID = new Map([...Object.values(CHECK_RULES), LONG_FILE_RULE].map((info) => [info.rule, info]));
 
 /** Returns the rule of a Fallow 4 finding row, derived when this table does not know the id. */
 export const ruleForId = (rule: string): RuleInfo => RULES_BY_ID.get(rule) ?? titled(rule);
@@ -267,6 +269,16 @@ export const DUPLICATION_RULE: RuleInfo = {
   title: "Duplicated code",
   category: "duplication",
 };
+
+const COMPLEXITY_RULES = new Set([
+  "high-crap-score",
+  "high-cyclomatic-complexity",
+  "high-cognitive-complexity",
+  "complexity",
+]);
+
+/** True for a Fallow 4 health rule that measures one function. */
+export const isComplexityRule = (rule: string): boolean => COMPLEXITY_RULES.has(rule);
 
 /** Maps the rule id (Fallow 4) or the `exceeded` field (Fallow 3) of a health finding to its rule. */
 export const complexityRule = (exceeded: string): RuleInfo => {

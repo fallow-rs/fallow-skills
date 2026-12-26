@@ -133,10 +133,10 @@ const Root = (): JSX.Element => {
         </div>
       );
     case "picker":
-      return <Picker host={host} recents={view.recents} reason={view.reason} onView={onView} />;
+      return <Picker host={host} recents={view.recents} reason={view.reason} target={view.open} onView={onView} />;
     case "problem":
       return (
-        <ProblemView host={host} problem={view.problem} project={view.project} onView={onView} />
+        <ProblemView host={host} problem={view.problem} project={view.project} target={view.open} onView={onView} />
       );
     case "config":
       return <ConfigEditor host={host} file={view.file} />;

@@ -151,7 +151,8 @@ the app iframe runs inside the Codex host.
   or inside any `node_modules` folder do not count.
 - **Whose sandbox state counts.** Only the model-only tools (`fallow_analyze`, `fallow_audit`,
   `fallow_impact`, `fallow_plan_cleanup`) read `codex/sandbox-state-meta` from the call, and only when
-  `codexExecutable` is an absolute path to `codex`. Every tool that the app iframe can call goes
+  `codexExecutable` is an absolute path to `codex`. Codex 0.180 sends that path in
+  `codex/sandbox-launcher`; earlier releases send it inside the state. Every tool that the app iframe can call goes
   through `appFacing`, which removes that state; those tools use the state that a model call in
   the same thread stored in memory.
 - **Which folders.** In a thread, a folder argument from the model stays inside the working

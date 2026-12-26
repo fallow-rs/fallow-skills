@@ -35,6 +35,14 @@ describe("meta parsing", () => {
     });
   });
 
+  it("reads the executable from the launcher key of Codex 0.180, and drops that key too", () => {
+    const raw = { sandboxCwd: "file:///x", permissionProfile: {} };
+    const meta = { "codex/sandbox-state-meta": raw, "codex/sandbox-launcher": { codexExecutable: "/bin/codex" } };
+    assert.deepEqual(sandboxFromMeta(meta), { codexExecutable: "/bin/codex", raw });
+    assert.equal(sandboxFromMeta({ ...meta, "codex/sandbox-launcher": { codexExecutable: "/bin/sh" } }), null);
+    assert.deepEqual(withoutSandboxMeta({ mcpReq: { _meta: meta } }).mcpReq._meta, {});
+  });
+
   it("drops the sandbox state from an app-facing request and keeps the rest", () => {
     const send = (): void => {};
     const extra = {

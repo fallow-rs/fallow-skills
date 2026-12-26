@@ -14,7 +14,7 @@ import type {
 } from "./contracts.ts";
 import { array, boolean, isRecord, number, record, string, type Json } from "./json.ts";
 import { relativePath } from "./path.ts";
-import { complexityRule, DUPLICATION_RULE, ruleForId, ruleForKey, type RuleInfo } from "./rules.ts";
+import { complexityRule, isComplexityRule, DUPLICATION_RULE, ruleForId, ruleForKey, type RuleInfo } from "./rules.ts";
 
 /** The app renders at most this many findings; counts still cover every finding. */
 const REPORT_FINDINGS_LIMIT = 1500;
@@ -137,6 +137,11 @@ const MESSAGE_FORMATTERS = new Map<string, MessageFormatter>([
   ["circular-dependency", cycleMessage],
   ["re-export-cycle", cycleMessage],
   ["package-cycle", cycleMessage],
+  [
+    "long-file",
+    ({ item }): string =>
+      `The file has ${number(item["line_count"]) ?? "?"} lines. The limit is ${number(item["max_file_lines"]) ?? "?"}.`,
+  ],
 ]);
 
 const messageFor = (info: RuleInfo, item: Json, symbol: string | null): string => {
@@ -226,9 +231,29 @@ const checkFindings = (root: string, section: Json): Finding[] => {
   });
 };
 
+/** Fallow 4 also reports other rules in a section, for example `long-file` in `health`. */
+const otherFindings = (root: string, section: Json, isOwn: (rule: string) => boolean): Finding[] =>
+  (reportRows(section) ?? []).flatMap((row) => {
+    const rule = string(row["rule"]) ?? "finding";
+    if (isOwn(rule)) return [];
+    const item = rowItem(row);
+    return checkFinding(root, ruleForId(rule), item["name"] === "<file>" ? { ...item, name: null } : item);
+  });
+
+const healthFindings = (root: string, section: Json): Finding[] => [
+  ...complexityFindings(root, section),
+  ...otherFindings(root, section, isComplexityRule),
+];
+
+const duplicationFindings = (root: string, section: Json): Finding[] => [
+  ...cloneFindings(root, section),
+  ...otherFindings(root, section, (rule) => rule === DUPLICATION_RULE.rule),
+];
+
 const complexityFindings = (root: string, section: Json): Finding[] =>
   array(section["findings"])
     .filter(isRecord)
+    .filter((row) => !isRecord(row["details"]) || isComplexityRule(string(row["rule"]) ?? ""))
     .map((row) => (isRecord(row["details"]) ? { ...rowItem(row), rule: row["rule"] } : row))
     .flatMap((item: Json): Finding[] => {
       const rawPath = string(item["path"]);
@@ -246,7 +271,7 @@ const complexityFindings = (root: string, section: Json): Finding[] =>
       // Fallow 4 reports one finding per exceeded limit, so a function can have more than one.
       const id =
         item["rule"] === undefined
-          ? `complexity:${path}:${line ?? 0}:${name}`
+          ? `complexity:${path}:${line ?? 0}:${number(item["col"]) ?? 0}:${name}`
           : (string(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${name}`);
       return [
         {
@@ -272,11 +297,12 @@ const cloneFindings = (root: string, section: Json): Finding[] => {
   const v4 = Array.isArray(rows);
   const groups = v4
     ? rows.filter(isRecord)
-        .filter((row) => row["rule"] === "code-duplication")
+        .filter((row) => row["rule"] === DUPLICATION_RULE.rule)
         .map((row): Json => ({
           ...record(row["details"]),
           actions: row["actions"],
           fingerprint: row["finding_id"],
+          effective_severity: row["severity"],
         }))
     : array(section["clone_groups"]);
   return groups
@@ -305,7 +331,7 @@ const cloneFindings = (root: string, section: Json): Finding[] => {
           rule: DUPLICATION_RULE.rule,
           title: DUPLICATION_RULE.title,
           category: DUPLICATION_RULE.category,
-          level: "warn",
+          level: toLevel(group["effective_severity"] ?? "warn"),
           message: `${lines} lines are duplicated in ${instances.length} places.`,
           path: first.path,
           line: first.startLine,
@@ -428,8 +454,8 @@ export const allFindings = (root: string, raw: Json): Finding[] =>
   sortFindings([
     ...checkFindings(root, record(raw["dead_code"] ?? raw["check"])),
     ...checkFindings(root, record(raw["architecture"])),
-    ...cloneFindings(root, record(raw["duplication"] ?? raw["dupes"])),
-    ...complexityFindings(root, record(raw["health"])),
+    ...duplicationFindings(root, record(raw["duplication"] ?? raw["dupes"])),
+    ...healthFindings(root, record(raw["health"])),
   ]);
 
 /** Builds the dashboard report from a combined `fallow --format json` run with a `health_score`. */
@@ -466,13 +492,14 @@ export const toAudit = (raw: Json, project: ProjectRef, analyzedAt: string): Aud
   const findings = sortFindings([
     ...checkFindings(root, record(raw["dead_code"])),
     ...checkFindings(root, record(raw["architecture"])),
-    ...cloneFindings(root, record(raw["duplication"])),
-    ...complexityFindings(root, record(raw["complexity"] ?? raw["health"])),
+    ...duplicationFindings(root, record(raw["duplication"])),
+    ...healthFindings(root, record(raw["complexity"] ?? raw["health"])),
   ]);
   const introducedFirst = [...findings].sort(
     (left, right) => Number(right.introduced === true) - Number(left.introduced === true),
   );
   const introduced = findings.filter((finding) => finding.introduced === true).length;
+  const attributed = record(raw["attribution"])["gate"] !== "all";
   return {
     project,
     verdict: toVerdict(raw["verdict"]),
@@ -482,6 +509,7 @@ export const toAudit = (raw: Json, project: ProjectRef, analyzedAt: string): Aud
     analyzedAt,
     durationMs: number(raw["elapsed_ms"]) ?? 0,
     fallowVersion: string(raw["version"]) ?? "unknown",
+    attributed,
     introduced,
     inherited: findings.length - introduced,
     findings: introducedFirst.slice(0, REPORT_FINDINGS_LIMIT),

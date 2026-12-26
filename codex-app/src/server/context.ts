@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { firstLocalFolder, withoutSandboxMeta } from "./project.ts";
 import type { CallToolResult, ServerContext as RequestContext } from "@modelcontextprotocol/server";
 import type { FallowProblem, ProjectRef } from "../../../agent-view/src/contracts.ts";
-import type { ViewPayload } from "../shared/contracts.ts";
+import type { OpenTarget, ViewPayload } from "../shared/contracts.ts";
 import { VIEW_META_KEY } from "../shared/view-meta.ts";
 import type { Analyzer } from "./analysis.ts";
 import type { StateStore } from "./state.ts";
@@ -32,9 +32,13 @@ export const viewResult = (
   _meta: { [VIEW_META_KEY]: view },
 });
 
-export const problemResult = (problem: FallowProblem, project: ProjectRef | null): CallToolResult =>
+export const problemResult = (
+  problem: FallowProblem,
+  project: ProjectRef | null,
+  open: OpenTarget = "dashboard",
+): CallToolResult =>
   viewResult(
-    { view: "problem", problem, project },
+    { view: "problem", problem, project, open },
     {
       error: problem.code,
       title: problem.title,
