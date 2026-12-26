@@ -37350,9 +37350,12 @@ var toTargets = (root, health) => array2(health["targets"]).filter(isRecord).fla
     }
   ];
 }).slice(0, 8);
+var SETUP_REASON = "Fallow is not set up in this project. This command shows what the setup would add.";
 var toNextSteps = (raw) => array2(raw["next_steps"]).filter(isRecord).flatMap((step) => {
   const command = string4(step["command"]);
-  return command === null ? [] : [{ command, reason: string4(step["reason"]) ?? "" }];
+  if (command === null) return [];
+  const reason = step["id"] === "setup" ? SETUP_REASON : string4(step["reason"]) ?? "";
+  return [{ command, reason }];
 }).slice(0, 4);
 var countFindings = (findings) => {
   const byLevel = { error: 0, warn: 0, info: 0 };
@@ -40214,7 +40217,7 @@ var registerForms = (context) => {
       if (form.action !== "accept") {
         return pickerResult(
           context,
-          outcome.notShown ? `${FORM_NOT_SHOWN_TEXT} Pick a recent project, or open the project folder in a Codex thread.` : "No project was chosen.",
+          outcome.notShown ? `Codex did not show the form. Pick a recent project, or open the project folder in a Codex thread.` : "No project was chosen.",
           open4
         );
       }

@@ -86,9 +86,10 @@ read.
 These come from Codex itself, not from the app:
 
 - **Forms in Full access.** When a thread runs in Full access mode, Codex declines MCP forms
-  without showing them. The cleanup planner and the project picker detect the instant decline:
-  the model hears that the form was not shown, and the app shows a notice. Use Default
-  permissions for the forms.
+  without showing them. It also declines a form that a button of the app opens.
+  The cleanup planner and the project picker detect the instant decline. The **Plan cleanup**
+  button then asks Codex in the chat to call `fallow_plan_cleanup`, because Codex shows the form
+  of a model call. In Full access the model hears that the form was not shown, and asks in chat.
 - **`.fallowrc.json` opens in the built-in viewer.** Codex keeps its own JSON viewer as the
   default. Choose **Fallow Config** under Settings, File type handlers, for `.fallowrc.json` and
   `.fallowrc.jsonc`. `.sarif` files open in the Fallow viewer by default.

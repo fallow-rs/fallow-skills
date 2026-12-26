@@ -1,4 +1,4 @@
-import type { Finding, ProjectRef } from "../../../agent-view/src/contracts.ts";
+import type { CategoryId, Finding, ProjectRef } from "../../../agent-view/src/contracts.ts";
 
 /**
  * Claude accepts a `ui/message` of at most 8,000 characters, in text blocks only.
@@ -15,6 +15,13 @@ export const findingText = (finding: Finding): string =>
 
 export const projectText = (project: ProjectRef): string =>
   `The attached Fallow findings belong to ${project.name} at ${project.root}. Verify each one with its command before you change code. Prefer a fix over a suppression.`;
+
+/**
+ * Asks the assistant to open the cleanup form. Codex shows a form that the model's tool call opens,
+ * and can decline the same form when a button of the app opens it.
+ */
+export const planCleanupText = (project: ProjectRef, category: CategoryId | null): string =>
+  `Plan a cleanup of ${project.name} with the fallow_plan_cleanup tool. Use the path ${project.root}${category === null ? "" : ` and the category ${category}`}.`;
 
 const remainderText = (count: number): string => `And ${count} more findings: open Fallow to see them.`;
 

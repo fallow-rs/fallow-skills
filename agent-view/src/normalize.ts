@@ -423,12 +423,17 @@ const toTargets = (root: string, health: Json): Target[] =>
     })
     .slice(0, 8);
 
+const SETUP_REASON = "Fallow is not set up in this project. This command shows what the setup would add.";
+
 const toNextSteps = (raw: Json): Report["nextSteps"] =>
   array(raw["next_steps"])
     .filter(isRecord)
     .flatMap((step) => {
       const command = string(step["command"]);
-      return command === null ? [] : [{ command, reason: string(step["reason"]) ?? "" }];
+      if (command === null) return [];
+      // The reason of fallow for this step tells an agent what to offer. The dashboard has a human reader.
+      const reason = step["id"] === "setup" ? SETUP_REASON : (string(step["reason"]) ?? "");
+      return [{ command, reason }];
     })
     .slice(0, 4);
 

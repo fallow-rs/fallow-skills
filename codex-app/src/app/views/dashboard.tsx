@@ -25,6 +25,7 @@ import {
 } from "../components/ui.tsx";
 import { viewOf, type Host } from "../host.ts";
 import { setIds, toggleId } from "../selection.ts";
+import { planCleanupText } from "../chat.ts";
 import { FindingDetail, FindingList, Message } from "./findings.tsx";
 import { parseRoute, type Tab } from "../route.ts";
 
@@ -159,6 +160,7 @@ type DashboardState = {
 type DashboardSectionProps = { host: Host; report: Report; state: DashboardState };
 type CleanupPlan = {
   status?: string;
+  formsSupported?: boolean;
   instructions?: string;
   constraints?: string[];
   findings?: Array<{ id: string }>;
@@ -179,7 +181,7 @@ const cleanupIds = (plan: CleanupPlan | undefined): Set<string> =>
 const cleanupCategory = (category: CategoryId | null): { category?: CategoryId } =>
   category === null ? {} : { category };
 const cleanupFormNotShown = (plan: CleanupPlan | undefined): boolean =>
-  plan?.status === "form_not_shown";
+  plan?.status === "form_not_shown" || plan?.formsSupported === false;
 const cleanupProblem = (error: unknown, project: ProjectRef): ReturnType<typeof viewOf> => ({
   view: "problem",
   problem: {
@@ -280,7 +282,8 @@ const useDashboard = ({ host, report, route, onView }: DashboardProps): Dashboar
       });
       const plan = result.structuredContent as CleanupPlan | undefined;
       if (cleanupFormNotShown(plan)) {
-        setFormNotice(true);
+        const asked = await host.send(planCleanupText(report.project, category), [], null);
+        setFormNotice(!asked);
         return;
       }
       await sendCleanupPlan(host, report, plan);
@@ -437,8 +440,8 @@ const CleanupFormNotice = ({ state }: { state: DashboardState }): JSX.Element | 
     <div class="f-banner f-banner-warn" role="status">
       <Icon name="info" size={14} />
       <span>
-        Codex did not show the cleanup form. It declines forms when the thread runs in Full access
-        mode. Switch the thread to Default permissions, or select findings and use Fix with Codex.
+        The cleanup form did not open. Ask in the chat to plan a cleanup with Fallow, or select
+        findings to fix.
       </span>
       <Button
         size="sm"
@@ -898,7 +901,9 @@ const Insights = ({ report }: { report: Report }): JSX.Element => {
             {report.targets.map((target) => (
               <li key={target.path}>
                 <PathLabel path={target.path} />
-                <span class="f-ranked-text">{target.recommendation}</span>
+                <span class="f-ranked-text">
+                  <Message text={target.recommendation} />
+                </span>
                 <span class="f-badge">{target.effort} effort</span>
               </li>
             ))}
@@ -941,7 +946,9 @@ const Insights = ({ report }: { report: Report }): JSX.Element => {
           <ul class="f-steps">
             {report.nextSteps.map((step) => (
               <li key={step.command}>
-                <p>{step.reason}</p>
+                <p>
+                  <Message text={step.reason} />
+                </p>
                 <CommandLine command={step.command} />
               </li>
             ))}
