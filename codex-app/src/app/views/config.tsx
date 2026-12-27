@@ -21,6 +21,7 @@ import {
   Message,
 } from "../components/ui.tsx";
 import type { Host } from "../host.ts";
+import { currentPreview, type PreviewRun } from "../config-preview.ts";
 import { ruleCategory } from "../config-rules.ts";
 import { readOpenedFile, watchOpenedFile, type OpenedFile } from "../opened-file.ts";
 
@@ -102,7 +103,7 @@ interface ConfigState {
   filter: string;
   setFilter: Setter<string>;
   preview: ConfigPreview | null;
-  setPreview: Setter<ConfigPreview | null>;
+  closePreview: () => void;
   busy: "save" | "preview" | null;
   notice: ConfigNoticeValue | null;
   setNotice: Setter<ConfigNoticeValue | null>;
@@ -139,7 +140,6 @@ const applySaveResult = (
   setSaved: Setter<OpenedFile | null>,
   setExternal: Setter<boolean>,
   setNotice: Setter<ConfigNoticeValue | null>,
-  setPreview: Setter<ConfigPreview | null>,
 ): void => {
   const outcomes = new Map<OpenAIResourceWriteResult["outcome"], () => void>([
     [
@@ -148,8 +148,6 @@ const applySaveResult = (
         if (result.outcome !== "saved") return;
         setSaved({ ...saved, text: draft, etag: result.etag });
         setExternal(false);
-        // The preview compares the draft with the file before this save.
-        setPreview(null);
         setNotice({ tone: "info", text: "Saved." });
       },
     ],
@@ -209,7 +207,7 @@ const useConfigEditor = (host: Host, file: FileRef): ConfigState => {
   const [schema, setSchema] = useState<ConfigSchema | null>(null);
   const [tab, setTab] = useState<"rules" | "files" | "source">("rules");
   const [filter, setFilter] = useState("");
-  const [preview, setPreview] = useState<ConfigPreview | null>(null);
+  const [previewRun, setPreviewRun] = useState<PreviewRun | null>(null);
   const [busy, setBusy] = useState<"save" | "preview" | null>(null);
   const [notice, setNotice] = useState<{ tone: "info" | "warn" | "error"; text: string } | null>(
     null,
@@ -253,7 +251,6 @@ const useConfigEditor = (host: Host, file: FileRef): ConfigState => {
   const update = (path: Array<string | number>, value: unknown): void => {
     if (parsed.error !== null) return;
     setDraft((current) => edit(current, path, value));
-    setPreview(null);
   };
 
   const save = async (force = false): Promise<void> => {
@@ -264,7 +261,7 @@ const useConfigEditor = (host: Host, file: FileRef): ConfigState => {
         text: draft,
         ...writeCondition(force, saved),
       });
-      applySaveResult(result, saved, draft, setSaved, setExternal, setNotice, setPreview);
+      applySaveResult(result, saved, draft, setSaved, setExternal, setNotice);
     } catch (error) {
       setNotice({
         tone: "error",
@@ -276,17 +273,22 @@ const useConfigEditor = (host: Host, file: FileRef): ConfigState => {
   };
 
   const runPreview = async (): Promise<void> => {
+    const inputs = { draft, savedText: savedText(saved) };
     setBusy("preview");
-    setPreview(null);
+    setPreviewRun(null);
     try {
-      setPreview(await host.callData<ConfigPreview>("fallow_app_preview_config", { text: draft }));
+      const preview = await host.callData<ConfigPreview>("fallow_app_preview_config", { text: draft });
+      setPreviewRun({ ...inputs, preview });
     } catch (error) {
-      setPreview({
-        ok: false,
-        before: null,
-        after: null,
-        error: errorText(error, "Failed."),
-        byCategory: [],
+      setPreviewRun({
+        ...inputs,
+        preview: {
+          ok: false,
+          before: null,
+          after: null,
+          error: errorText(error, "Failed."),
+          byCategory: [],
+        },
       });
     } finally {
       setBusy(null);
@@ -302,8 +304,8 @@ const useConfigEditor = (host: Host, file: FileRef): ConfigState => {
     setTab,
     filter,
     setFilter,
-    preview,
-    setPreview,
+    preview: currentPreview(previewRun, draft, savedText(saved)),
+    closePreview: () => setPreviewRun(null),
     busy,
     notice,
     setNotice,
@@ -448,9 +450,9 @@ const ConfigNotice = ({
   );
 };
 const ConfigPreviewPanel = ({ state }: { state: LoadedConfigState }): JSX.Element | null => {
-  const { preview, setPreview } = state;
+  const { preview, closePreview } = state;
   if (preview === null) return null;
-  return <PreviewPanel preview={preview} onClose={() => setPreview(null)} />;
+  return <PreviewPanel preview={preview} onClose={closePreview} />;
 };
 const ConfigTabs = ({ state }: ConfigPanelProps): JSX.Element => {
   const { tab, setTab } = state;
@@ -618,7 +620,7 @@ const ProductionMode = ({ state }: { state: LoadedConfigState }): JSX.Element =>
   );
 };
 const ConfigSourcePanel = ({ file, state }: ConfigPanelProps): JSX.Element => {
-  const { saved, draft, setDraft, setPreview } = state;
+  const { saved, draft, setDraft } = state;
   return (
     <div class="f-source">
       <textarea
@@ -629,7 +631,6 @@ const ConfigSourcePanel = ({ file, state }: ConfigPanelProps): JSX.Element => {
         aria-label={`Source of ${file.name}`}
         onInput={(event) => {
           setDraft(event.currentTarget.value);
-          setPreview(null);
         }}
       />
     </div>

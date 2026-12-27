@@ -258,7 +258,8 @@ const complexityMessage = (name: string, rule: string, item: Json): string => {
   const cyclomatic = `cyclomatic complexity ${number(item["cyclomatic"]) ?? "?"}`;
   const cognitive = `cognitive complexity ${number(item["cognitive"]) ?? "?"}`;
   const crap = number(item["crap"]);
-  const scores = [cyclomatic, cognitive, ...(crap === null ? [] : [`CRAP score ${crap}`])];
+  const showCrap = crap !== null || rule === "high-crap-score";
+  const scores = [cyclomatic, cognitive, ...(showCrap ? [`CRAP score ${crap ?? "?"}`] : [])];
   const main = scores[COMPLEXITY_LIMITS.indexOf(rule)];
   if (main === undefined) return `${code(name)} is hard to change safely (${scores.join(", ")}).`;
   const rest = scores.filter((score) => score !== main);

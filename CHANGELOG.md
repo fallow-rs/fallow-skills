@@ -29,7 +29,7 @@ All notable changes to this project will be documented in this file.
 - The finding page and the next steps show code names as code. The finding page mentions dynamic imports only for unused code and dependencies.
 - The Fallow app uses the `name` of a `package.json` in chat messages only when it is a valid package name. A repository could put an instruction for the assistant in that field.
 - A function that exceeds more than one complexity limit shows a different text for each finding. Fallow 4 reports one finding per limit, and the app showed the same text three times.
-- The config editor shows code names in rule and field descriptions as code. It also removes the preview after a save, because the preview said "Nothing was saved."
+- The config editor shows code names in rule and field descriptions as code. It shows a preview only for the current draft and the current file. After a save, the old preview stayed and said "Nothing was saved."
 - **Audit again** works after a restart of the app server. It asked for the project before.
 - The skills in the Claude directory bundle no longer install or download a program. When `fallow` or `cargo-fallow` is missing, they refer the user to the install section of the README, which names one exact release of each tool. The marketplace plugin does not change.
 - The Claude directory bundle no longer links to CLI reference pages on GitHub. Those pages now name the `fallow` command that prints the reference, or hold the full text. The bundle README no longer gives the install command of the marketplace plugin.

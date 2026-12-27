@@ -386,7 +386,8 @@ export const Message = ({ text }: { text: string }): JSX.Element => (
     {text
       .split(/(`[^`]+`)/)
       .map((part, index) =>
-        part.startsWith("`") && part.endsWith("`") && part.length > 1 ? (
+        // The capture group puts each code span at an odd index.
+        index % 2 === 1 ? (
           <code key={index}>{part.slice(1, -1)}</code>
         ) : (
           <span key={index}>{part}</span>

@@ -37224,7 +37224,8 @@ var complexityMessage = (name, rule, item) => {
   const cyclomatic = `cyclomatic complexity ${number4(item["cyclomatic"]) ?? "?"}`;
   const cognitive = `cognitive complexity ${number4(item["cognitive"]) ?? "?"}`;
   const crap = number4(item["crap"]);
-  const scores = [cyclomatic, cognitive, ...crap === null ? [] : [`CRAP score ${crap}`]];
+  const showCrap = crap !== null || rule === "high-crap-score";
+  const scores = [cyclomatic, cognitive, ...showCrap ? [`CRAP score ${crap ?? "?"}`] : []];
   const main = scores[COMPLEXITY_LIMITS.indexOf(rule)];
   if (main === void 0) return `${code(name)} is hard to change safely (${scores.join(", ")}).`;
   const rest = scores.filter((score) => score !== main);
