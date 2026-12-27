@@ -3,14 +3,16 @@ import "./app.css";
 import { OpenAIFileEntrypointInputSchema } from "@openai/mcp-extensions/app";
 import type { JSX } from "preact";
 import { render } from "preact";
-import { useEffect, useReducer, useState } from "preact/hooks";
+import { useEffect, useMemo, useReducer, useState } from "preact/hooks";
+import type { Finding, ProjectRef } from "../../../agent-view/src/contracts.ts";
 import type { ViewPayload } from "../shared/contracts.ts";
 import { BOOT_NOTE_AFTER_MS, bootNote } from "./boot.ts";
 import { FallowMark } from "./components/ui.tsx";
 import { Host } from "./host.ts";
 import { AuditView } from "./views/audit.tsx";
 import { ConfigEditor } from "./views/config.tsx";
-import { Dashboard } from "./views/dashboard.tsx";
+import { toggleId } from "./selection.ts";
+import { Dashboard, useAttachmentSync } from "./views/dashboard.tsx";
 import { FindingDetail } from "./views/findings.tsx";
 import { ImpactView } from "./views/impact.tsx";
 import { SarifViewer } from "./views/sarif.tsx";
@@ -72,6 +74,28 @@ const BootNote = (): JSX.Element | null => {
   return note === null ? null : <p class="f-subtle">{note}</p>;
 };
 
+const StandaloneFinding = ({
+  host,
+  project,
+  finding,
+}: {
+  host: Host;
+  project: ProjectRef;
+  finding: Finding;
+}): JSX.Element => {
+  const findings = useMemo(() => [finding], [finding]);
+  const [selected, setSelected] = useAttachmentSync(host, project, findings);
+  return (
+    <FindingDetail
+      host={host}
+      project={project}
+      finding={finding}
+      attached={selected.has(finding.id)}
+      onAttach={() => setSelected((current) => toggleId(current, finding.id))}
+    />
+  );
+};
+
 const Root = (): JSX.Element => {
   const [view, setView] = useState<ViewPayload | null>(latest);
   const [, bump] = useReducer((count: number) => count + 1, 0);
@@ -123,13 +147,7 @@ const Root = (): JSX.Element => {
     case "finding":
       return (
         <div class="f-standalone">
-          <FindingDetail
-            host={host}
-            project={view.project}
-            finding={view.finding}
-            attached={host.attachedIds()?.has(view.finding.id) ?? false}
-            onAttach={() => void host.attach(view.project, [view.finding]).catch(() => undefined)}
-          />
+          <StandaloneFinding host={host} project={view.project} finding={view.finding} />
         </div>
       );
     case "picker":
