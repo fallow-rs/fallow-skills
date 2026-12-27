@@ -675,14 +675,18 @@ for (const [name, build, expected] of NARROWED_CASES) {
 // A very long command must stay well inside the hook timeout, also on the
 // bash 3.2 that macOS ships.
 const BASH_BINARIES = [...new Set([resolveTool("bash"), existsSync("/bin/bash") ? "/bin/bash" : null].filter(Boolean))];
-for (const bash of BASH_BINARIES) {
-  test(`a command with 100k words takes less than 5 seconds (${bash})`, { skip }, () => {
+const LONG_COMMANDS = [
+  ["100k words", () => `git add ${Array.from({ length: 100000 }, (_, i) => `"src/file${i}.ts"`).join(" ")} && git commit -m "x"`],
+  ["100k backslashes in quotes", () => `git -c user.name="${"\\".repeat(100000)}a" push`],
+];
+for (const [bash, [name, command]] of BASH_BINARIES.flatMap((bash) => LONG_COMMANDS.map((entry) => [bash, entry]))) {
+  test(`a command with ${name} takes less than 5 seconds (${bash})`, { skip }, () => {
     const fixture = makeCase({ fallowJson: { verdict: "pass" } });
     rmSync(join(fixture.bin, "bash"));
     symlinkSync(bash, join(fixture.bin, "bash"));
-    const paths = Array.from({ length: 100000 }, (_, i) => `"src/file${i}.ts"`).join(" ");
+    const text = command();
     const started = process.hrtime.bigint();
-    const result = runGate(fixture, `git add ${paths} && git commit -m "x"`);
+    const result = runGate(fixture, text);
     const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(auditedNames(fixture), ["project"]);
