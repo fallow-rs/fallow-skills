@@ -28,7 +28,7 @@ Fallow analyzes TypeScript and JavaScript code and styles for changed-code risk,
 - Non-JavaScript/TypeScript projects.
 
 ## Prerequisites
-Install Fallow if it is not on PATH: `npm install -g fallow` (prebuilt binaries), `npx fallow@4.0.1`, or `cargo install fallow-cli`. If `$ARGUMENTS` is provided, use it as `--root` or the command target.
+Install Fallow if it is not on PATH: `npm install -g fallow` (prebuilt binaries), `npx fallow@4.1.0`, or `cargo install fallow-cli`. If `$ARGUMENTS` is provided, use it as `--root` or the command target.
 
 ## Agent Rules
 1. **Always use `--format json --quiet`** and parse stdout as JSON. Keep default compact JSON (never add `--pretty`) and never merge stderr with `2>&1`.

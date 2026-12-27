@@ -87,16 +87,16 @@ Use `dead-code --changed-since` only when you want dead-code findings alone with
 
 ```yaml
 - name: Fallow single-pass gate
-  run: npx fallow@4.0.1 --fail-on-findings --quiet
+  run: npx fallow@4.1.0 --fail-on-findings --quiet
 ```
 
-For pull requests, use `npx fallow@4.0.1 audit --base ${{ github.event.pull_request.base.sha }}` to gate changed files in one pass.
+For pull requests, use `npx fallow@4.1.0 audit --base ${{ github.event.pull_request.base.sha }}` to gate changed files in one pass.
 
 ### GitHub Actions: With SARIF Upload
 
 ```yaml
 - name: Fallow analysis
-  run: npx fallow@4.0.1 --ci > fallow.sarif
+  run: npx fallow@4.1.0 --ci > fallow.sarif
   continue-on-error: true  # --ci sets --fail-on-findings; continue to upload SARIF even if findings found
 
 - name: Upload SARIF
@@ -186,14 +186,14 @@ Annotations appear as inline warnings on the PR diff. They work with all command
 
 ```yaml
 - name: Audit changed files
-  run: npx fallow@4.0.1 audit --format json --quiet --base ${{ github.event.pull_request.base.sha }}
+  run: npx fallow@4.1.0 audit --format json --quiet --base ${{ github.event.pull_request.base.sha }}
 ```
 
 ### GitHub Actions: Duplication Gate
 
 ```yaml
 - name: Duplication check
-  run: npx fallow@4.0.1 duplication --format json --quiet --threshold 5 --mode exact
+  run: npx fallow@4.1.0 duplication --format json --quiet --threshold 5 --mode exact
 ```
 
 Fails if overall duplication exceeds 5%.
@@ -202,7 +202,7 @@ Fails if overall duplication exceeds 5%.
 
 ```yaml
 - name: Check duplication in changed files
-  run: npx fallow@4.0.1 duplication --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }}
+  run: npx fallow@4.1.0 duplication --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }}
 ```
 
 Only reports duplication in files modified by the PR.
@@ -301,7 +301,7 @@ Computes the health score and compares against saved snapshots. The MR comment i
 fallow:
   image: node:22-slim
   script:
-    - npx fallow@4.0.1 --fail-on-findings --quiet --format json > fallow-results.json
+    - npx fallow@4.1.0 --fail-on-findings --quiet --format json > fallow-results.json
   artifacts:
     paths:
       - fallow-results.json
