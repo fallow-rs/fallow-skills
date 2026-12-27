@@ -91,8 +91,8 @@ These come from Codex itself, not from the app:
   The tool tells the model that the form was not shown, and the model asks its questions in the
   chat. The project picker shows the recent projects. Use Default permissions for the forms.
 - **`.fallowrc.json` opens in the built-in viewer.** Codex keeps its own JSON viewer as the
-  default. Choose **Fallow Config** under Settings, File type handlers, for `.fallowrc.json` and
-  `.fallowrc.jsonc`. `.sarif` files open in the Fallow viewer by default.
+  default. In that viewer, open the **Open** menu and choose **Fallow Config**. Codex remembers
+  the choice. `.sarif` files open in the Fallow viewer by default.
 - **Mentions before the first message.** In a new thread, the composer has no thread yet, so
   **@Fallow** lists the findings of the last analyzed project and names it. After the first
   message, mentions follow the project of the thread.

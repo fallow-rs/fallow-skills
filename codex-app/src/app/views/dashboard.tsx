@@ -25,6 +25,7 @@ import {
   ScoreRing,
 } from "../components/ui.tsx";
 import { viewOf, type Host } from "../host.ts";
+import { selectionControl } from "../selection-control.ts";
 import { setIds, toggleId } from "../selection.ts";
 import { planCleanupText } from "../chat.ts";
 import { FindingDetail, FindingList } from "./findings.tsx";
@@ -89,36 +90,51 @@ export const useAttachmentSync = (host: Host, project: ProjectRef, findings: Fin
     });
   }, [byId]);
 
-  useEffect(() => {
+  const push = async (ids: ReadonlySet<string>): Promise<void> => {
     if (!host.canAttach) return;
-    const key = keyOf(selected);
-    if (key === pushed.current) return;
-    const timer = setTimeout(() => {
-      inFlight.current += 1;
-      sequence.current += 1;
-      const call = sequence.current;
-      const chosen = [...selected].flatMap((id) => {
-        const finding = byId.get(id);
-        return finding === undefined ? [] : [finding];
+    inFlight.current += 1;
+    sequence.current += 1;
+    const call = sequence.current;
+    const chosen = [...ids].flatMap((id) => {
+      const finding = byId.get(id);
+      return finding === undefined ? [] : [finding];
+    });
+    await host
+      .attach(project, chosen)
+      .then((updateId) => {
+        if (updateId !== null) ownUpdates.current.add(updateId);
+        // An older call that finishes last must not overwrite the newest selection.
+        if (call === sequence.current) pushed.current = keyOf(ids);
+      })
+      .catch(() => {
+        // Leave `pushed` as it was, so the next change pushes the full selection again.
+      })
+      .finally(() => {
+        inFlight.current -= 1;
+        // The user may have removed a chip while the update was in flight.
+        if (inFlight.current === 0) syncFromHost();
       });
-      host
-        .attach(project, chosen)
-        .then((updateId) => {
-          if (updateId !== null) ownUpdates.current.add(updateId);
-          // An older call that finishes last must not overwrite the newest selection.
-          if (call === sequence.current) pushed.current = key;
-        })
-        .catch(() => {
-          // Leave `pushed` as it was, so the next change pushes the full selection again.
-        })
-        .finally(() => {
-          inFlight.current -= 1;
-          // The user may have removed a chip while the update was in flight.
-          if (inFlight.current === 0) syncFromHost();
-        });
-    }, 250);
+  };
+
+  useEffect(() => {
+    if (!host.canAttach || keyOf(selected) === pushed.current) return;
+    const timer = setTimeout(() => void push(selected), 250);
     return () => clearTimeout(timer);
   }, [selected, host, project, byId]);
+
+  const latest = useRef({ selected, push });
+  latest.current = { selected, push };
+  useEffect(
+    () =>
+      host.bindSelection(
+        selectionControl({
+          current: () => latest.current.selected,
+          change: setSelected,
+          attach: (ids) => latest.current.push(ids),
+        }),
+      ),
+    [host],
+  );
 
   return [selected, setSelected] as const;
 };
@@ -671,7 +687,7 @@ const SelectionBar = ({
           <Button
             variant="primary"
             icon="sparkle"
-            onClick={() => void host.send(instruction, findings, project).then((sent) => sent && onClear())}
+            onClick={() => void host.send(instruction, findings, project)}
           >
             {host.fixLabel}
           </Button>

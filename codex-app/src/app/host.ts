@@ -11,10 +11,12 @@ import type { Finding, ProjectRef } from "../../../agent-view/src/contracts.ts";
 import type { ViewPayload } from "../shared/contracts.ts";
 import { VIEW_META_KEY } from "../shared/view-meta.ts";
 import { assistantName, findingText, location, plainMessage, projectText } from "./chat.ts";
+import { sendTaken, type SelectionControl } from "./selection-control.ts";
 
 /** Composer block `_meta` key that ties an attachment back to its finding. The model does not see `_meta`. */
 const FINDING_META_KEY = "fallow/findingId";
 const MAX_CONTEXT_FINDINGS = 25;
+const NEW_THREAD = { _meta: { "openai/message": { target: "new" } } };
 
 export type TextBlock = {
   type: "text";
@@ -58,6 +60,7 @@ export class Host {
   readonly app: App;
   readonly openai: OpenAIExtensions;
   private listeners = new Set<Listener>();
+  private selection: SelectionControl | null = null;
   private viewListeners = new Set<(view: ViewPayload) => void>();
   private inputListeners = new Set<(args: Record<string, unknown>) => void>();
 
@@ -247,22 +250,49 @@ export class Host {
     return this.attachedState()?.ids ?? null;
   }
 
+  /** Connects the selection of the visible view, so a message can take findings out of it. */
+  bindSelection(control: SelectionControl): () => void {
+    this.selection = control;
+    return () => {
+      if (this.selection === control) this.selection = null;
+    };
+  }
+
   async send(
     text: string,
     findings: Finding[],
     project: ProjectRef | null,
     target: "active" | "new" = "active",
   ): Promise<boolean> {
+    const shown = findings.slice(0, MAX_CONTEXT_FINDINGS);
+    const blocks = [
+      ...shown.map(findingBlock),
+      ...(project === null ? [] : [backgroundBlock(project)]),
+    ];
+    if (target === "new") return this.deliver(text, blocks, NEW_THREAD);
+    if (this.openai.message === undefined) {
+      const ids = findings.map((finding) => finding.id);
+      return sendTaken(this.selection, ids, () => this.sendPlain(plainMessage(text, findings, project)));
+    }
+    return this.sendBlocks(text, blocks, shown.map((finding) => finding.id));
+  }
+
+  /** Sends titled blocks to the active thread, and takes their ids out of the selection. */
+  async sendBlocks(text: string, blocks: TextBlock[], ids: readonly string[]): Promise<boolean> {
+    return sendTaken(this.selection, ids, () => this.deliver(text, blocks));
+  }
+
+  private async deliver(
+    text: string,
+    blocks: TextBlock[],
+    meta: { _meta?: Record<string, unknown> } = {},
+  ): Promise<boolean> {
     const message = this.openai.message;
-    if (message === undefined) return this.sendPlain(plainMessage(text, findings, project));
+    if (message === undefined) return false;
     const result = await message.send({
       role: "user",
-      content: [
-        { type: "text", text },
-        ...findings.slice(0, MAX_CONTEXT_FINDINGS).map(findingBlock),
-        ...(project === null ? [] : [backgroundBlock(project)]),
-      ],
-      ...(target === "new" ? { _meta: { "openai/message": { target: "new" } } } : {}),
+      content: [{ type: "text", text }, ...blocks],
+      ...meta,
     });
     return result.isError !== true;
   }

@@ -402,8 +402,11 @@ const ConfigHeader = ({ file, state }: ConfigPanelProps): JSX.Element => {
     </header>
   );
 };
+/** "Saved" is no longer true after the next edit. */
+const currentNotice = (notice: ConfigNoticeValue | null, dirty: boolean): ConfigNoticeValue | null =>
+  dirty && notice?.tone === "info" ? null : notice;
 const ConfigBanners = ({ file, state }: ConfigPanelProps): JSX.Element => {
-  const { external, saved, load, save, notice, setNotice, parsed } = state;
+  const { external, saved, load, save, dirty, notice, setNotice, parsed } = state;
   return (
     <>
       {external ? (
@@ -423,7 +426,7 @@ const ConfigBanners = ({ file, state }: ConfigPanelProps): JSX.Element => {
           </Button>
         </div>
       ) : null}
-      <ConfigNotice notice={notice} onDismiss={() => setNotice(null)} />
+      <ConfigNotice notice={currentNotice(notice, dirty)} onDismiss={() => setNotice(null)} />
       {parsed.error === null ? null : (
         <div class="f-banner f-banner-error" role="alert">
           <Icon name="alert" size={14} />

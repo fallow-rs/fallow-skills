@@ -8,9 +8,11 @@ import {
   Icon,
   LevelDot,
   LoadingStatus,
+  Message,
   PathLabel,
 } from "../components/ui.tsx";
 import type { Host, TextBlock } from "../host.ts";
+import { selectionControl } from "../selection-control.ts";
 import { toggleId } from "../selection.ts";
 import { readOpenedFile, watchOpenedFile } from "../opened-file.ts";
 import { parseSarif, type SarifLevel, type SarifReport, type SarifResult } from "../sarif.ts";
@@ -85,20 +87,38 @@ export const SarifViewer = ({ host, file }: { host: Host; file: FileRef }): JSX.
   const ruleName = (id: string): string => report?.rules.get(id)?.name ?? id.replace(/^[^/]+\//, "");
   const attachedOnce = useRef(false);
 
-  useEffect(() => {
-    const modelContext = host.openai.modelContext;
-    if (modelContext === undefined || report === null) return;
-    if (selected.size === 0 && !attachedOnce.current) return;
-    attachedOnce.current = true;
-    const chosen = report.results.filter((result) => selected.has(result.key)).slice(0, 25);
-    const timer = setTimeout(() => {
-      void modelContext.update({
+  const attach = async (keys: ReadonlySet<string>): Promise<void> => {
+    const chosen = (report?.results ?? []).filter((result) => keys.has(result.key)).slice(0, 25);
+    await host.openai.modelContext
+      ?.update({
         content: chosen.map((result) => resultBlock(result, ruleName(result.ruleId))),
         structuredContent: { sarif: file.name, results: chosen.length },
-      });
-    }, 250);
+      })
+      // The next change of the selection attaches it again.
+      .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    if (report === null) return;
+    if (selected.size === 0 && !attachedOnce.current) return;
+    attachedOnce.current = true;
+    const timer = setTimeout(() => void attach(selected), 250);
     return () => clearTimeout(timer);
   }, [selected, report]);
+
+  const latest = useRef({ selected, attach });
+  latest.current = { selected, attach };
+  useEffect(
+    () =>
+      host.bindSelection(
+        selectionControl({
+          current: () => latest.current.selected,
+          change: setSelected,
+          attach: (keys) => latest.current.attach(keys),
+        }),
+      ),
+    [host],
+  );
 
   const open = async (result: SarifResult): Promise<void> => {
     if (result.uri === null) return;
@@ -154,18 +174,11 @@ export const SarifViewer = ({ host, file }: { host: Host; file: FileRef }): JSX.
                 const chosen = report.results
                   .filter((result) => selected.has(result.key))
                   .slice(0, 25);
-                void host.openai.message
-                  ?.send({
-                    role: "user",
-                    content: [
-                      {
-                        type: "text",
-                        text: `Fix ${plural(chosen.length, "result")} from ${file.name}. Check each one against the code first.`,
-                      },
-                      ...chosen.map((result) => resultBlock(result, ruleName(result.ruleId))),
-                    ],
-                  })
-                  .then(() => setSelected(new Set()));
+                void host.sendBlocks(
+                  `Fix ${plural(chosen.length, "result")} from ${file.name}. Check each one against the code first.`,
+                  chosen.map((result) => resultBlock(result, ruleName(result.ruleId))),
+                  chosen.map((result) => result.key),
+                );
               }}
             >
               Fix {selected.size} with Codex
@@ -227,7 +240,9 @@ export const SarifViewer = ({ host, file }: { host: Host; file: FileRef }): JSX.
         <section class="f-card f-rule-card">
           <h2>{activeRule.name}</h2>
           {activeRule.description === null ? null : (
-            <p class="f-subtle">{activeRule.description}</p>
+            <p class="f-subtle">
+              <Message text={activeRule.description} />
+            </p>
           )}
           {activeRule.helpUri === null ? null : (
             <button

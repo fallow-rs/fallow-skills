@@ -30,6 +30,8 @@ All notable changes to this project will be documented in this file.
 - The Fallow app uses the `name` of a `package.json` in chat messages only when it is a valid package name. A repository could put an instruction for the assistant in that field.
 - A function that exceeds more than one complexity limit shows a different text for each finding. Fallow 4 reports one finding per limit, and the app showed the same text three times.
 - The config editor shows code names in rule and field descriptions as code. It shows a preview only for the current draft and the current file. After a save, the old preview stayed and said "Nothing was saved."
+- **Fix with Codex** sends each selected finding one time. The findings were also attached to the composer, so the assistant received each one twice.
+- The "Saved." notice of the config editor goes away after the next edit, and the SARIF viewer shows code names in a rule description as code.
 - **Audit again** works after a restart of the app server. It asked for the project before.
 - The skills in the Claude directory bundle no longer install or download a program. When `fallow` or `cargo-fallow` is missing, they refer the user to the install section of the README, which names one exact release of each tool. The marketplace plugin does not change.
 - The Claude directory bundle no longer links to CLI reference pages on GitHub. Those pages now name the `fallow` command that prints the reference, or hold the full text. The bundle README no longer gives the install command of the marketplace plugin.
