@@ -250,6 +250,22 @@ const duplicationFindings = (root: string, section: Json): Finding[] => [
   ...otherFindings(root, section, (rule) => rule === DUPLICATION_RULE.rule),
 ];
 
+/** The rules in the order of the scores in a complexity message. */
+const COMPLEXITY_LIMITS = ["high-cyclomatic-complexity", "high-cognitive-complexity", "high-crap-score"];
+
+/** Names the exceeded limit first, because one function can have a finding for each limit. */
+const complexityMessage = (name: string, rule: string, item: Json): string => {
+  const cyclomatic = `cyclomatic complexity ${number(item["cyclomatic"]) ?? "?"}`;
+  const cognitive = `cognitive complexity ${number(item["cognitive"]) ?? "?"}`;
+  const crap = number(item["crap"]);
+  const showCrap = crap !== null || rule === "high-crap-score";
+  const scores = [cyclomatic, cognitive, ...(showCrap ? [`CRAP score ${crap ?? "?"}`] : [])];
+  const main = scores[COMPLEXITY_LIMITS.indexOf(rule)];
+  if (main === undefined) return `${code(name)} is hard to change safely (${scores.join(", ")}).`;
+  const rest = scores.filter((score) => score !== main);
+  return `${code(name)} is over the limit with ${main} (${rest.join(", ")}).`;
+};
+
 const complexityFindings = (root: string, section: Json): Finding[] =>
   array(section["findings"])
     .filter(isRecord)
@@ -262,12 +278,6 @@ const complexityFindings = (root: string, section: Json): Finding[] =>
       const name = clean(string(item["name"]) ?? "<anonymous>", 160);
       const line = number(item["line"]);
       const info = complexityRule(string(item["rule"]) ?? string(item["exceeded"]) ?? "");
-      const parts = [
-        `cyclomatic ${number(item["cyclomatic"]) ?? "?"}`,
-        `cognitive ${number(item["cognitive"]) ?? "?"}`,
-      ];
-      const crap = number(item["crap"]);
-      if (crap !== null) parts.push(`CRAP ${crap}`);
       // Fallow 4 reports one finding per exceeded limit, so a function can have more than one.
       const id =
         item["rule"] === undefined
@@ -280,7 +290,7 @@ const complexityFindings = (root: string, section: Json): Finding[] =>
           title: info.title,
           category: info.category,
           level: toLevel(item["effective_severity"] ?? item["severity"]),
-          message: `${code(name)} is hard to change safely (${parts.join(", ")}).`,
+          message: complexityMessage(name, info.rule, item),
           path,
           line,
           symbol: name,

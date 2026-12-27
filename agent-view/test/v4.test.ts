@@ -42,6 +42,14 @@ describe("Fallow 4 reports", () => {
     assert.equal(unusedExport?.verify, "fallow dead-code --trace src/lib/format.ts:formatPercent");
   });
 
+  it("gives each exceeded limit of one function its own message", () => {
+    const messages = report(fixture("combined-v4.json"))
+      .findings.filter((finding) => finding.symbol === "classifyCustomer")
+      .map((finding) => finding.message);
+    assert.equal(messages.length, 3);
+    assert.equal(new Set(messages).size, 3);
+  });
+
   it("reads the architecture section", () => {
     const rows = [
       {
