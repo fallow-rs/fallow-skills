@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- The commit gate now runs for a `git commit` or `git push` with a redirection directly after the subcommand, for example `git push>/dev/null`. Before, the gate skipped such a command.
 - The Fallow app works with Fallow 4. The dashboard, the thread tab and the config editor stopped with an error, because Fallow 4 removed `fallow --score` and `fallow config-schema`. A branch audit showed its verdict but no findings, because Fallow 4 reports findings in a new format.
 - The Fallow app runs the project's own fallow again in current Codex releases. Codex 0.180 moved the path of its sandbox program to a new field. The app did not read that field, so it used the global fallow, or reported that fallow was not installed.
 - The Fallow app can audit changes in a read-only Codex thread. Fallow cannot create a git worktree there, so it cannot compare with the base branch. The app then shows all findings in the changed files and says that it cannot tell which ones are new.
