@@ -553,6 +553,11 @@ git_location() {
 # blank (`git push>/dev/null`). It sets LOOSE_WRITES to the number of git commit
 # and push commands. It adds each directory that a `cd`, -C, --work-tree or
 # --git-dir names to TARGETS.
+#
+# A blank or an operator in quotes splits a word (`-c user.name="A B"`), and
+# the words after it hide the subcommand. The scan thus also reads a masked
+# copy without quotes, where QUOTE_MASK puts a control character in the place
+# of each such blank and operator. The copy only adds writes and targets.
 LOOSE_WRITES=0
 TARGETS=()
 # shellcheck disable=SC2016
@@ -605,6 +610,43 @@ function is_git(word) {
 }
 END { print "W " (writes + 0) }
 '
+# Reads the text in pieces between quotes, so a long command costs linear time.
+# A gsub with many matches does not, so a piece over 4096 characters, the
+# longest path, gets none. The caller gives \036 for each new line, because the
+# awk of macOS also splits at a new line. A quote that stays open, 64 backslashes
+# before a quote, or one of the two control characters in the command gives no
+# copy.
+# shellcheck disable=SC2016
+QUOTE_MASK='
+# A backslash before a quote makes it a plain character, but not between
+# single quotes.
+function toggle(quote) {
+  if (escaped && open != single) return
+  if (open == "") open = quote
+  else if (open == quote) open = ""
+}
+BEGIN { double = "\042"; single = "\047"; mark = "\037"; RS = double }
+{
+  if (NR > 1) toggle(double)
+  escaped = 0
+  n = split($0, part, single)
+  for (i = 1; i <= n; i++) {
+    if (i > 1) toggle(single)
+    text = part[i]
+    # The match costs quadratic time, so it reads only the end of the text.
+    size = length(text)
+    tail = size > 64 ? substr(text, size - 63) : text
+    escaped = match(tail, /\\+$/) ? RLENGTH % 2 : 0
+    if (RLENGTH == 64) unclear = 1
+    if (length(text) <= 4096) {
+      if (open == "") gsub(/\\[ \t]/, mark, text)
+      else gsub(/[ \t\036;|&()]/, mark, text)
+    } else if (open != "") text = mark
+    printf "%s", text
+  }
+}
+END { if (open != "" || unclear) exit 1 }
+'
 scan_loose() {
   local out line result=0
   # A missing or failing awk must not hide a write. Without the result line,
@@ -617,7 +659,11 @@ scan_loose() {
           LOOSE_WRITES="${line#W }"
           result=1
           ;;
-        "T "*) TARGETS+=("${line#T }") ;;
+        "T "*)
+          line="${line#T }"
+          [ "$MASKED" -eq 0 ] || line="${line//$'\037'/ }"
+          TARGETS+=("$line")
+          ;;
       esac
     done <<<"$out"
   fi
@@ -626,6 +672,32 @@ scan_loose() {
   esac
   if [ "$result" -eq 0 ]; then
     LOOSE_WRITES=1
+  fi
+}
+
+# Scans the masked copy of the command $1 (see QUOTE_MASK). It runs when the
+# first scan found no write, or when the command names a directory, because
+# only then the copy can add something.
+MASKED=0
+scan_masked() {
+  local out before="$LOOSE_WRITES"
+  case "$1" in
+    *$'\036'* | *$'\037'*) return 0 ;;
+    *[\'\"\\]*) ;;
+    *) return 0 ;;
+  esac
+  if [ "$before" -gt 0 ]; then
+    case "$1" in
+      *-C* | *cd* | *--work-tree* | *--git-dir*) ;;
+      *) return 0 ;;
+    esac
+  fi
+  note_tool tr awk
+  if out="$(printf '%s\n' "$1" | LC_ALL=C tr '\n' '\036' | LC_ALL=C awk "$QUOTE_MASK" 2>/dev/null | LC_ALL=C tr '\036' '\n')"; then
+    MASKED=1
+    scan_loose "$out"
+    MASKED=0
+    [ "$LOOSE_WRITES" -gt 0 ] || LOOSE_WRITES="$before"
   fi
 }
 
@@ -790,6 +862,7 @@ case "$CAN_WRITE" in
     else
       scan_loose "$CMD" "$FLAT"
     fi
+    scan_masked "$CMD"
     # A program name or a word with an expansion, a brace, a glob or a
     # backquote (`$G commit`, `g?t push`) can run git, so a command with such a
     # word and a `commit` or `push` word counts as a write. The trusted fallow
