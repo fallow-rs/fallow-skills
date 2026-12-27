@@ -10,6 +10,7 @@ import {
   Icon,
   LevelDot,
   LoadingStatus,
+  Message,
   PathLabel,
 } from "../components/ui.tsx";
 import type { Host } from "../host.ts";
@@ -17,21 +18,6 @@ import { ProductionSection } from "./production.tsx";
 
 const location = (finding: Finding): string =>
   finding.line === null ? finding.path : `${finding.path}:${finding.line}`;
-
-/** Renders `code` spans of a fallow message. */
-export const Message = ({ text }: { text: string }): JSX.Element => (
-  <>
-    {text
-      .split(/(`[^`]+`)/)
-      .map((part, index) =>
-        part.startsWith("`") && part.endsWith("`") && part.length > 1 ? (
-          <code key={index}>{part.slice(1, -1)}</code>
-        ) : (
-          <span key={index}>{part}</span>
-        ),
-      )}
-  </>
-);
 
 const openFinding = async (
   host: Host,

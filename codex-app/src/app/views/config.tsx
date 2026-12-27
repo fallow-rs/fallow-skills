@@ -18,6 +18,7 @@ import {
   FallowMark,
   Icon,
   LoadingStatus,
+  Message,
 } from "../components/ui.tsx";
 import type { Host } from "../host.ts";
 import { ruleCategory } from "../config-rules.ts";
@@ -138,6 +139,7 @@ const applySaveResult = (
   setSaved: Setter<OpenedFile | null>,
   setExternal: Setter<boolean>,
   setNotice: Setter<ConfigNoticeValue | null>,
+  setPreview: Setter<ConfigPreview | null>,
 ): void => {
   const outcomes = new Map<OpenAIResourceWriteResult["outcome"], () => void>([
     [
@@ -146,6 +148,8 @@ const applySaveResult = (
         if (result.outcome !== "saved") return;
         setSaved({ ...saved, text: draft, etag: result.etag });
         setExternal(false);
+        // The preview compares the draft with the file before this save.
+        setPreview(null);
         setNotice({ tone: "info", text: "Saved." });
       },
     ],
@@ -260,7 +264,7 @@ const useConfigEditor = (host: Host, file: FileRef): ConfigState => {
         text: draft,
         ...writeCondition(force, saved),
       });
-      applySaveResult(result, saved, draft, setSaved, setExternal, setNotice);
+      applySaveResult(result, saved, draft, setSaved, setExternal, setNotice, setPreview);
     } catch (error) {
       setNotice({
         tone: "error",
@@ -528,7 +532,7 @@ const RuleRow = ({ rule, state }: { rule: SchemaRule; state: LoadedConfigState }
           {rules[rule.key] === undefined ? <span class="f-subtle"> · default</span> : null}
         </span>
         <span class="f-rule-description" title={rule.description}>
-          {rule.description}
+          <Message text={rule.description} />
         </span>
       </div>
       <RuleSeverity rule={rule} value={value} state={state} />
@@ -665,7 +669,7 @@ const ListEditor = ({
         <h2>{title}</h2>
         <span class="f-count">{values.length}</span>
       </header>
-      {description === null ? null : <p class="f-subtle f-clamp">{description.split("\n")[0]}</p>}
+      {description === null ? null : <p class="f-subtle f-clamp"><Message text={description.split("\n")[0] ?? ""} /></p>}
       <ul class="f-tokens">
         {values.map((value) => (
           <li key={value} class="f-token">

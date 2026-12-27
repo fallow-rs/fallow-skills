@@ -379,3 +379,18 @@ export const PathLabel = ({ path, line }: { path: string; line?: number | null }
     </span>
   );
 };
+
+/** Renders `code` spans of a fallow text. */
+export const Message = ({ text }: { text: string }): JSX.Element => (
+  <>
+    {text
+      .split(/(`[^`]+`)/)
+      .map((part, index) =>
+        part.startsWith("`") && part.endsWith("`") && part.length > 1 ? (
+          <code key={index}>{part.slice(1, -1)}</code>
+        ) : (
+          <span key={index}>{part}</span>
+        ),
+      )}
+  </>
+);

@@ -19,6 +19,7 @@ import {
   FallowMark,
   formatNumber,
   Icon,
+  Message,
   PathLabel,
   relativeTime,
   ScoreRing,
@@ -26,7 +27,7 @@ import {
 import { viewOf, type Host } from "../host.ts";
 import { setIds, toggleId } from "../selection.ts";
 import { planCleanupText } from "../chat.ts";
-import { FindingDetail, FindingList, Message } from "./findings.tsx";
+import { FindingDetail, FindingList } from "./findings.tsx";
 import { parseRoute, type Tab } from "../route.ts";
 
 const categoryCounts = (report: Report): Array<{ category: CategoryId; count: number }> =>

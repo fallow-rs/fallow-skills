@@ -37219,6 +37219,17 @@ var duplicationFindings = (root, section) => [
   ...cloneFindings(root, section),
   ...otherFindings(root, section, (rule) => rule === DUPLICATION_RULE.rule)
 ];
+var COMPLEXITY_LIMITS = ["high-cyclomatic-complexity", "high-cognitive-complexity", "high-crap-score"];
+var complexityMessage = (name, rule, item) => {
+  const cyclomatic = `cyclomatic complexity ${number4(item["cyclomatic"]) ?? "?"}`;
+  const cognitive = `cognitive complexity ${number4(item["cognitive"]) ?? "?"}`;
+  const crap = number4(item["crap"]);
+  const scores = [cyclomatic, cognitive, ...crap === null ? [] : [`CRAP score ${crap}`]];
+  const main = scores[COMPLEXITY_LIMITS.indexOf(rule)];
+  if (main === void 0) return `${code(name)} is hard to change safely (${scores.join(", ")}).`;
+  const rest = scores.filter((score) => score !== main);
+  return `${code(name)} is over the limit with ${main} (${rest.join(", ")}).`;
+};
 var complexityFindings = (root, section) => array2(section["findings"]).filter(isRecord).filter((row) => !isRecord(row["details"]) || isComplexityRule(string4(row["rule"]) ?? "")).map((row) => isRecord(row["details"]) ? { ...rowItem(row), rule: row["rule"] } : row).flatMap((item) => {
   const rawPath = string4(item["path"]);
   if (rawPath === null) return [];
@@ -37226,12 +37237,6 @@ var complexityFindings = (root, section) => array2(section["findings"]).filter(i
   const name = clean(string4(item["name"]) ?? "<anonymous>", 160);
   const line = number4(item["line"]);
   const info = complexityRule(string4(item["rule"]) ?? string4(item["exceeded"]) ?? "");
-  const parts = [
-    `cyclomatic ${number4(item["cyclomatic"]) ?? "?"}`,
-    `cognitive ${number4(item["cognitive"]) ?? "?"}`
-  ];
-  const crap = number4(item["crap"]);
-  if (crap !== null) parts.push(`CRAP ${crap}`);
   const id = item["rule"] === void 0 ? `complexity:${path}:${line ?? 0}:${number4(item["col"]) ?? 0}:${name}` : string4(item["finding_id"]) ?? `${info.rule}:${path}:${line ?? 0}:${name}`;
   return [
     {
@@ -37240,7 +37245,7 @@ var complexityFindings = (root, section) => array2(section["findings"]).filter(i
       title: info.title,
       category: info.category,
       level: toLevel(item["effective_severity"] ?? item["severity"]),
-      message: `${code(name)} is hard to change safely (${parts.join(", ")}).`,
+      message: complexityMessage(name, info.rule, item),
       path,
       line,
       symbol: name,
