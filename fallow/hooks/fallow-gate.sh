@@ -549,7 +549,8 @@ git_location() {
 # name or as the last part of a path. A file system that ignores letter case
 # runs git for `GIT` too. A subcommand with an expansion, a brace or a glob
 # (`git c{o,}mmit`, `git co${x}mit`) counts as a write, because the shell can
-# make it `commit` or `push`. It sets LOOSE_WRITES to the number of git commit
+# make it `commit` or `push`. A redirection can follow the subcommand without a
+# blank (`git push>/dev/null`). It sets LOOSE_WRITES to the number of git commit
 # and push commands. It adds each directory that a `cd`, -C, --work-tree or
 # --git-dir names to TARGETS.
 LOOSE_WRITES=0
@@ -580,7 +581,7 @@ function is_git(word) {
     if (state == "value") { state = "options"; continue }
     if (state == "C") { dir = join(dir, w); state = "options"; continue }
     if (state == "tree") { sub(/\/\.git$/, "", w); print "T " join(dir, w); state = "options"; continue }
-    if (w == "commit" || w == "push" || w ~ /[$`{?*\[]/) {
+    if (w ~ /^(commit|push)([<>]|$)/ || w ~ /[$`{?*\[]/) {
       writes++
       if (dir != "") print "T " dir
       state = "find"
