@@ -8,6 +8,7 @@ import {
   Icon,
   LevelDot,
   LoadingStatus,
+  Message,
   PathLabel,
 } from "../components/ui.tsx";
 import type { Host, TextBlock } from "../host.ts";
@@ -154,18 +155,12 @@ export const SarifViewer = ({ host, file }: { host: Host; file: FileRef }): JSX.
                 const chosen = report.results
                   .filter((result) => selected.has(result.key))
                   .slice(0, 25);
-                void host.openai.message
-                  ?.send({
-                    role: "user",
-                    content: [
-                      {
-                        type: "text",
-                        text: `Fix ${plural(chosen.length, "result")} from ${file.name}. Check each one against the code first.`,
-                      },
-                      ...chosen.map((result) => resultBlock(result, ruleName(result.ruleId))),
-                    ],
-                  })
-                  .then(() => setSelected(new Set()));
+                void host
+                  .sendBlocks(
+                    `Fix ${plural(chosen.length, "result")} from ${file.name}. Check each one against the code first.`,
+                    chosen.map((result) => resultBlock(result, ruleName(result.ruleId))),
+                  )
+                  .then((sent) => sent && setSelected(new Set()));
               }}
             >
               Fix {selected.size} with Codex
@@ -227,7 +222,9 @@ export const SarifViewer = ({ host, file }: { host: Host; file: FileRef }): JSX.
         <section class="f-card f-rule-card">
           <h2>{activeRule.name}</h2>
           {activeRule.description === null ? null : (
-            <p class="f-subtle">{activeRule.description}</p>
+            <p class="f-subtle">
+              <Message text={activeRule.description} />
+            </p>
           )}
           {activeRule.helpUri === null ? null : (
             <button

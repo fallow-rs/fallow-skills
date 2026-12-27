@@ -11,6 +11,7 @@ import type { Finding, ProjectRef } from "../../../agent-view/src/contracts.ts";
 import type { ViewPayload } from "../shared/contracts.ts";
 import { VIEW_META_KEY } from "../shared/view-meta.ts";
 import { assistantName, findingText, location, plainMessage, projectText } from "./chat.ts";
+import { sendOnce } from "./send-once.ts";
 
 /** Composer block `_meta` key that ties an attachment back to its finding. The model does not see `_meta`. */
 const FINDING_META_KEY = "fallow/findingId";
@@ -255,16 +256,27 @@ export class Host {
   ): Promise<boolean> {
     const message = this.openai.message;
     if (message === undefined) return this.sendPlain(plainMessage(text, findings, project));
+    const blocks = [
+      ...findings.slice(0, MAX_CONTEXT_FINDINGS).map(findingBlock),
+      ...(project === null ? [] : [backgroundBlock(project)]),
+    ];
+    if (target === "active") return this.sendBlocks(text, blocks);
     const result = await message.send({
       role: "user",
-      content: [
-        { type: "text", text },
-        ...findings.slice(0, MAX_CONTEXT_FINDINGS).map(findingBlock),
-        ...(project === null ? [] : [backgroundBlock(project)]),
-      ],
-      ...(target === "new" ? { _meta: { "openai/message": { target: "new" } } } : {}),
+      content: [{ type: "text", text }, ...blocks],
+      _meta: { "openai/message": { target: "new" } },
     });
     return result.isError !== true;
+  }
+
+  /** Sends a text with titled blocks to the active thread. False when the host cannot or does not take it. */
+  async sendBlocks(text: string, blocks: TextBlock[]): Promise<boolean> {
+    const message = this.openai.message;
+    if (message === undefined) return false;
+    return sendOnce(this.openai.modelContext, blocks, async () => {
+      const result = await message.send({ role: "user", content: [{ type: "text", text }, ...blocks] });
+      return result.isError !== true;
+    });
   }
 
   /** The standard `ui/message`, for hosts without the OpenAI extension. False when the host refuses it. */
