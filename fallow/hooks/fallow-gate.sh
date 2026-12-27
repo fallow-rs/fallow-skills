@@ -553,6 +553,11 @@ git_location() {
 # blank (`git push>/dev/null`). It sets LOOSE_WRITES to the number of git commit
 # and push commands. It adds each directory that a `cd`, -C, --work-tree or
 # --git-dir names to TARGETS.
+#
+# A blank or an operator in quotes splits a word (`-c user.name="A B"`), and
+# the words after it hide the subcommand. The scan thus also reads a masked
+# copy without quotes, where QUOTE_MASK puts a control character in the place
+# of each such blank and operator. The copy only adds writes and targets.
 LOOSE_WRITES=0
 TARGETS=()
 # shellcheck disable=SC2016
@@ -605,19 +610,61 @@ function is_git(word) {
 }
 END { print "W " (writes + 0) }
 '
+# Reads the text in pieces between quotes, so a long command costs linear time.
+# A gsub with many matches does not, so a piece over 4096 characters, the
+# longest path, gets none. The caller gives \036 for each new line, because the
+# awk of macOS also splits at a new line. A quote that stays open gives no copy.
+# shellcheck disable=SC2016
+QUOTE_MASK='
+# A backslash before a quote makes it a plain character, but not between
+# single quotes.
+function toggle(quote) {
+  if (escaped && open != single) return
+  if (open == "") open = quote
+  else if (open == quote) open = ""
+}
+BEGIN { double = "\042"; single = "\047"; mark = "\037"; RS = double }
+{
+  if (NR > 1) toggle(double)
+  escaped = 0
+  n = split($0, part, single)
+  for (i = 1; i <= n; i++) {
+    if (i > 1) toggle(single)
+    text = part[i]
+    escaped = match(text, /\\+$/) ? RLENGTH % 2 : 0
+    if (length(text) <= 4096) {
+      if (open == "") gsub(/\\[ \t]/, mark, text)
+      else gsub(/[ \t\036;|&()]/, mark, text)
+    } else if (open != "") text = mark
+    printf "%s", text
+  }
+}
+END { if (open != "") exit 1 }
+'
 scan_loose() {
   local out line result=0
+  case "$1" in
+    *[\'\"\\]*)
+      note_tool tr awk
+      if out="$(printf '%s\n' "$1" | LC_ALL=C tr '\n' '\036' | LC_ALL=C awk "$QUOTE_MASK" 2>/dev/null)"; then
+        set -- "$@" "$out"
+      fi
+      ;;
+  esac
   # A missing or failing awk must not hide a write. Without the result line,
   # the gate counts the command as a write.
   note_tool tr awk
-  if out="$(printf '%s\n' "$@" | tr ';|&()' '\n\n\n\n\n' | LC_ALL=C awk "$LOOSE_SCAN" 2>/dev/null)"; then
+  if out="$(printf '%s\n' "$@" | tr ';|&()\036' '\n\n\n\n\n\n' | LC_ALL=C awk "$LOOSE_SCAN" 2>/dev/null)"; then
     while IFS= read -r line; do
       case "$line" in
         "W "*)
           LOOSE_WRITES="${line#W }"
           result=1
           ;;
-        "T "*) TARGETS+=("${line#T }") ;;
+        "T "*)
+          line="${line#T }"
+          TARGETS+=("${line//$'\037'/ }")
+          ;;
       esac
     done <<<"$out"
   fi
