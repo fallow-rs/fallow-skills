@@ -84,11 +84,11 @@ const makeCase = ({
   return { root, bin, project, home, calls };
 };
 
-const runGate = (fixture, command, extraEnv = {}, cwd = fixture.project, inputCwd = undefined, gatePath = gate) =>
+const runGate = (fixture, command, extraEnv = {}, cwd = fixture.project, inputCwd = undefined, gatePath = gate, tool = "Bash") =>
   spawnSync(join(fixture.bin, "bash"), [gatePath], {
     cwd,
     encoding: "utf8",
-    input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, ...(inputCwd ? { cwd: inputCwd } : {}) }),
+    input: JSON.stringify({ tool_name: tool, tool_input: { command }, ...(inputCwd ? { cwd: inputCwd } : {}) }),
     env: {
       PATH: fixture.bin,
       HOME: fixture.home,
@@ -195,7 +195,7 @@ test("a runtime error fails open", { skip }, () => {
   assert.match(result.stderr, /runtime error \(boom\)/);
 });
 
-const registerInstalledGate = (dir, { withScript }) => {
+const registerInstalledGate = (dir, { withScript, matcher = "Bash" }) => {
   mkdirSync(join(dir, ".claude", "hooks"), { recursive: true });
   writeFileSync(
     join(dir, ".claude", "settings.json"),
@@ -203,7 +203,7 @@ const registerInstalledGate = (dir, { withScript }) => {
       hooks: {
         PreToolUse: [
           {
-            matcher: "Bash",
+            matcher,
             hooks: [{ type: "command", command: '"$CLAUDE_PROJECT_DIR"/.claude/hooks/fallow-gate.sh' }],
           },
         ],
@@ -228,6 +228,25 @@ test("a user-level gate registered by fallow agent install takes precedence", { 
   assert.equal(result.status, 0);
   assert.deepEqual(auditCalls(fixture), []);
 });
+
+// Claude Code before 2.1.314 does not run a Bash hook for the Monitor tool.
+for (const [matcher, audits] of [
+  ["Bash", 1],
+  ["Bash|Monitor", 0],
+  ["Bash, Monitor", 0],
+  ["*", 0],
+  ["", 0],
+  [null, 0],
+  ["Bash|MonitorAll", 1],
+]) {
+  test(`a Monitor command defers only to an installed gate for Monitor: ${matcher}`, { skip }, () => {
+    const fixture = makeCase({ fallowJson: { verdict: "pass" } });
+    registerInstalledGate(fixture.project, { withScript: true, matcher });
+    const result = runGate(fixture, "git push", {}, fixture.project, undefined, gate, "Monitor");
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(auditCalls(fixture).length, audits);
+  });
+}
 
 test("a stale settings entry without the gate script does not turn the gate off", { skip }, () => {
   const fixture = makeCase({ fallowJson: { verdict: "fail" }, fallowExit: 1 });
@@ -444,6 +463,8 @@ const SESSION_CASES = [
   ["env -C", ({ i }) => `env -C ${i} X=1 git commit -m x`, ["optin", "project"]],
   ["env --chdir=", ({ i }) => `env --chdir=${i} git push`, ["optin", "project"]],
   ["sudo -D", ({ i }) => `sudo -D ${i} git commit -m x`, ["optin", "project"]],
+  ["env --chdir= with a quoted blank", () => 'env --chdir="../my optin" git push', ["my optin", "project"]],
+  ["sudo -D with a quoted blank", () => 'sudo -D "../my optin" git commit -m x', ["my optin", "project"]],
   ["git in upper case", () => "GIT commit -m x", ["project"]],
   ["git in mixed case before push", () => "Git push", ["project"]],
   ["git named by an absolute path", () => "/usr/bin/git commit -m x", ["project"]],
