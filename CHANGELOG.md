@@ -18,6 +18,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- The commit gate now also runs for a command of the Claude Code `Monitor` tool. Claude Code versions before 2.1.314 do not run a `Bash` hook for that tool.
+- The commit gate now runs for `git subtree push`. It also audits the directory of `env -C <dir> git commit` and `sudo -D <dir> git commit`.
 - The commit gate now runs for a `git commit` or `git push` after a quoted option value with a blank, for example `git -c user.name="A B" commit`. It also finds a quoted `-C` target with a blank, for example `git -C "../my app" push>/dev/null`. Before, the gate skipped such a command.
 - The commit gate now runs for a `git commit` or `git push` with a redirection directly after the subcommand, for example `git push>/dev/null`. Before, the gate skipped such a command.
 - The Fallow app works with Fallow 4. The dashboard, the thread tab and the config editor stopped with an error, because Fallow 4 removed `fallow --score` and `fallow config-schema`. A branch audit showed its verdict but no findings, because Fallow 4 reports findings in a new format.

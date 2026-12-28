@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fallow plugin commit and push gate for Claude Code (PreToolUse, Bash).
+# Fallow plugin commit and push gate for Claude Code (PreToolUse, Bash and
+# Monitor).
 #
 # This script follows the gate that `fallow agent install` writes to
 # .claude/hooks/fallow-gate.sh (crates/cli/src/setup_hooks/fallow-gate.sh in
@@ -573,13 +574,29 @@ function is_git(word) {
   return word == "git"
 }
 {
-  state = "find"; first = 1; dir = ""
+  # wrapper is `env` or `sudo` after such a word, and base is the directory
+  # that its -C, -D or --chdir option gives to git.
+  state = "find"; first = 1; dir = ""; wrapper = ""; base = ""
   for (i = 1; i <= NF; i++) {
     w = $i
     if (state == "find") {
-      if (is_git(w)) { state = "options"; dir = "" }
+      if (is_git(w)) { state = "options"; dir = base }
       else if (w == "cd" && first) state = "cd"
+      else if (w ~ /^(.*\/)?(env|sudo)$/) { wrapper = w; sub(/^.*\//, "", wrapper) }
+      else if (wrapper != "" && (w == "--chdir" || w == (wrapper == "env" ? "-C" : "-D"))) state = "chdir"
+      else if (wrapper != "" && w ~ /^--chdir=/) { sub(/^[^=]*=/, "", w); base = join(base, w) }
       first = 0
+      continue
+    }
+    if (state == "chdir") { base = join(base, w); state = "find"; continue }
+    if (state == "subtree") {
+      # The options of `git subtree` can come before its `push`.
+      if (w ~ /^(-P|-m|-b|--prefix|--message|--branch|--onto|--annotate)$/) { i++; continue }
+      if (w ~ /^-/) continue
+      if (w !~ /^push([<>]|$)/ && w !~ /[$`{?*\[]/) { state = "find"; continue }
+      writes++
+      if (dir != "") print "T " dir
+      state = "find"
       continue
     }
     if (state == "cd") { print "T " w; state = "find"; continue }
@@ -592,6 +609,7 @@ function is_git(word) {
       state = "find"
       continue
     }
+    if (w == "subtree") { state = "subtree"; continue }
     if (w == "-C") { state = "C"; continue }
     if (w == "--work-tree" || w == "--git-dir") { state = "tree"; continue }
     if (w ~ /^--(work-tree|git-dir)=/) {
@@ -605,7 +623,7 @@ function is_git(word) {
     if (w ~ /^-/) continue
     # A different subcommand; this word can still start a later git.
     state = "find"
-    if (is_git(w)) { state = "options"; dir = "" }
+    if (is_git(w)) { state = "options"; dir = base }
   }
 }
 END { print "W " (writes + 0) }

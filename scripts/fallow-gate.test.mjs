@@ -104,10 +104,10 @@ const auditCalls = (fixture) =>
         .filter((line) => line.startsWith("audit"))
     : [];
 
-test("hooks.json registers the gate as a PreToolUse Bash hook", () => {
+test("hooks.json registers the gate for the tools that run a Bash command", () => {
   const config = JSON.parse(readFileSync(hooksConfig, "utf8"));
   const [group] = config.hooks.PreToolUse;
-  assert.equal(group.matcher, "Bash");
+  assert.equal(group.matcher, "Bash|Monitor");
   assert.equal(group.hooks[0].type, "command");
   assert.match(group.hooks[0].command, /\/bin\/bash "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/fallow-gate\.sh"/);
 });
@@ -439,6 +439,11 @@ const SESSION_CASES = [
   ["an option after a message read as a message", ({ o }) => `git -C ${o} commit -m -m --no-verify`, ["project"]],
   ["a git -C into an empty .git directory", () => "git -C emptygit commit -m x", ["project"]],
   ["a cd into an empty .git directory", () => "cd ./emptygit && git commit -m x", ["project"]],
+  ["git subtree push", () => "git subtree push --prefix=x origin main", ["project"]],
+  ["git subtree push with a target and options first", ({ i }) => `git -C ${i} subtree --prefix x push origin main`, ["optin", "project"]],
+  ["env -C", ({ i }) => `env -C ${i} X=1 git commit -m x`, ["optin", "project"]],
+  ["env --chdir=", ({ i }) => `env --chdir=${i} git push`, ["optin", "project"]],
+  ["sudo -D", ({ i }) => `sudo -D ${i} git commit -m x`, ["optin", "project"]],
   ["git in upper case", () => "GIT commit -m x", ["project"]],
   ["git in mixed case before push", () => "Git push", ["project"]],
   ["git named by an absolute path", () => "/usr/bin/git commit -m x", ["project"]],
