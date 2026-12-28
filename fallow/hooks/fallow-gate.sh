@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fallow plugin commit and push gate for Claude Code (PreToolUse, Bash).
+# Fallow plugin commit and push gate for Claude Code (PreToolUse, Bash and
+# Monitor).
 #
 # This script follows the gate that `fallow agent install` writes to
 # .claude/hooks/fallow-gate.sh (crates/cli/src/setup_hooks/fallow-gate.sh in
@@ -13,7 +14,8 @@ set -euo pipefail
 # - When `fallow agent install` or `fallow hooks install --target agent`
 #   registered its own gate for this session, this script does not audit the
 #   session tree again. That gate audits only the session tree, so this script
-#   still audits every other target.
+#   still audits every other target. For the Monitor tool, it defers only when
+#   the matcher of the registered gate names that tool.
 # - It runs only in a project that chose fallow (a fallow config file or a
 #   `fallow` dependency in package.json). It always audits the session tree,
 #   plus each opted-in tree that a git commit or push targets. Only a command
@@ -415,10 +417,12 @@ opted_in() {
 }
 START=""
 CMD=""
+TOOL=""
 if [ "$HAVE_JQ" -eq 1 ]; then
   note_tool jq
   START="$(jq -r '.cwd // empty' <<<"$INPUT" 2>/dev/null || true)"
   CMD="$(jq -r '.tool_input.command // empty' <<<"$INPUT" 2>/dev/null || true)"
+  TOOL="$(jq -r '.tool_name // empty' <<<"$INPUT" 2>/dev/null || true)"
 fi
 # A relative cwd is relative to the process directory.
 case "$START" in
@@ -573,13 +577,29 @@ function is_git(word) {
   return word == "git"
 }
 {
-  state = "find"; first = 1; dir = ""
+  # wrapper is `env` or `sudo` after such a word, and base is the directory
+  # that its -C, -D or --chdir option gives to git.
+  state = "find"; first = 1; dir = ""; wrapper = ""; base = ""
   for (i = 1; i <= NF; i++) {
     w = $i
     if (state == "find") {
-      if (is_git(w)) { state = "options"; dir = "" }
+      if (is_git(w)) { state = "options"; dir = base }
       else if (w == "cd" && first) state = "cd"
+      else if (w ~ /^(.*\/)?(env|sudo)$/) { wrapper = w; sub(/^.*\//, "", wrapper) }
+      else if (wrapper != "" && (w == "--chdir" || w == (wrapper == "env" ? "-C" : "-D"))) state = "chdir"
+      else if (wrapper != "" && w ~ /^--chdir=/) { sub(/^[^=]*=/, "", w); base = join(base, w) }
       first = 0
+      continue
+    }
+    if (state == "chdir") { base = join(base, w); state = "find"; continue }
+    if (state == "subtree") {
+      # The options of `git subtree` can come before its `push`.
+      if (w ~ /^(-P|-m|-b|--prefix|--message|--branch|--onto|--annotate)$/) { i++; continue }
+      if (w ~ /^-/) continue
+      if (w !~ /^push([<>]|$)/ && w !~ /[$`{?*\[]/) { state = "find"; continue }
+      writes++
+      if (dir != "") print "T " dir
+      state = "find"
       continue
     }
     if (state == "cd") { print "T " w; state = "find"; continue }
@@ -592,6 +612,7 @@ function is_git(word) {
       state = "find"
       continue
     }
+    if (w == "subtree") { state = "subtree"; continue }
     if (w == "-C") { state = "C"; continue }
     if (w == "--work-tree" || w == "--git-dir") { state = "tree"; continue }
     if (w ~ /^--(work-tree|git-dir)=/) {
@@ -605,7 +626,7 @@ function is_git(word) {
     if (w ~ /^-/) continue
     # A different subcommand; this word can still start a later git.
     state = "find"
-    if (is_git(w)) { state = "options"; dir = "" }
+    if (is_git(w)) { state = "options"; dir = base }
   }
 }
 END { print "W " (writes + 0) }
@@ -688,7 +709,7 @@ scan_masked() {
   esac
   if [ "$before" -gt 0 ]; then
     case "$1" in
-      *-C* | *cd* | *--work-tree* | *--git-dir*) ;;
+      *-C* | *-D* | *cd* | *--chdir* | *--work-tree* | *--git-dir*) ;;
       *) return 0 ;;
     esac
   fi
@@ -1191,7 +1212,16 @@ registers_gate() {
   local settings="$1" script="$2"
   [ -f "$settings" ] && [ -f "$script" ] || return 1
   note_tool grep
-  grep -q 'fallow-gate\.sh' "$settings" 2>/dev/null
+  grep -q 'fallow-gate\.sh' "$settings" 2>/dev/null || return 1
+  [ "$TOOL" = Monitor ] || return 0
+  # Claude Code before 2.1.314 does not run a hook with the matcher `Bash` for
+  # the Monitor tool, so the matcher of the registered gate must name that tool.
+  note_tool jq
+  jq -e 'any(.hooks.PreToolUse[]?;
+    any(.hooks[]?; .command | tostring | contains("fallow-gate.sh"))
+    and ((.matcher // "") | . == "" or . == "*"
+      or (split("[|,]"; null) | any(gsub("\\s"; "") == "Monitor"))))' \
+    "$settings" >/dev/null 2>&1
 }
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$START}"
 covered_by_installed_gate() {
