@@ -34,7 +34,11 @@ In an earlier version, add the marketplace first:
   the project of the session. Add `changed` to analyze only the changed files.
 - Claude Code and Codex share a `PreToolUse` hook for `Bash`. The hook runs
   `fallow audit --format json --quiet --explain --gate-marker agent` before
-  `git commit` and `git push`, and blocks the command on a `fail` verdict. It
+  `git commit` and `git push`, and blocks the command on a `fail` verdict. For
+  a plain `git commit` when the index differs from the work tree, it adds
+  `--staged` (requires fallow 3.43.0 or later; older versions fall back to the
+  work tree with a notice), while `git commit -a`, pathspecs, and commands with
+  `git add` keep the work-tree check. It
   runs only in a project that chose fallow: a `.fallowrc.json`,
   `.fallowrc.jsonc`, `fallow.toml` or `.fallow.toml` file, or a `fallow`
   dependency in `package.json`. It audits the nearest such directory above

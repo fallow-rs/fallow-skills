@@ -10,6 +10,12 @@ set -euo pipefail
 #
 #   fallow audit --format json --quiet --explain --gate-marker agent
 #
+# For a plain `git commit` when the index differs from the work tree, it adds
+# `--staged` so the audit reads the staged content that Git will commit (needs
+# fallow 3.43.0 or later; older versions fall back to the work tree with a
+# notice). Forms that read the work tree (`git commit -a`, pathspecs, or a
+# preceding `git add`) keep the work-tree check.
+#
 # Differences from the installed gate:
 # - When `fallow agent install` or `fallow hooks install --target agent`
 #   registered its own gate for this session, this script does not audit the
@@ -491,10 +497,11 @@ join_path() {
   esac
 }
 
-# Every git call of the gate sets safe.bareRepository=explicit, so git uses a
-# bare repository only when the command names it.
+# Every git call of the gate sets safe.bareRepository=explicit and
+# core.fsmonitor=false, so git uses a bare repository only when the command
+# names it and never runs a repository-configured fsmonitor program.
 gate_git() {
-  git -c safe.bareRepository=explicit "$@"
+  git -c safe.bareRepository=explicit -c core.fsmonitor=false "$@"
 }
 
 # Prints the physical path of directory $1. Returns 1 when it is not one.
@@ -1367,41 +1374,701 @@ run_fallow() {
   (exec -a "$TRUSTED_NAME" "$TRUSTED_FALLOW" "$@")
 }
 
-# Audits the current directory. Returns 2 when fallow audit returns verdict
-# fail, else 0.
-audit_here() {
-  local runner_desc version_raw version min_version lower status verdict is_error msg err_line
-  # The audit runs only the fallow that find_trusted_fallow finds. It never
-  # runs a project-local launcher, yarn or npx.
-  if ! find_trusted_fallow; then
-    {
-      echo "fallow plugin gate: the fallow binary is not installed (tried each absolute PATH entry outside node_modules, outside the session tree and outside a version-manager shim directory)."
-      [ "$SKIPPED_SHIM" -eq 0 ] || echo "fallow plugin gate: a fallow in a version-manager shim directory is not used, because a shim can run the fallow that the project installs."
-      echo "fallow plugin gate: the commit or push continues without a fallow audit."
-      echo "fallow plugin gate: install fallow globally outside a version manager (npm install -g fallow or cargo install fallow-cli) to turn the gate on, or set FALLOW_PLUGIN_GATE=off to hide this notice."
-    } >&2
+# The first fallow version with `fallow audit --staged` for the index.
+GATE_STAGED_VERSION=3.43.0
+GATE_INDEX_NOTE="fallow plugin gate: the audit read the staged content, which differs from the work tree. Run git add for each corrected file, then commit again."
+VIEW_SCAN_LIMIT=8192
+GATE_NL=$'\n'
+COMMIT_VIEW=tree
+
+# Returns 0 when the version $1 is not lower than $2.
+version_from() {
+  [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ]
+}
+
+# Returns 0 when the index differs from the work tree in a tracked file, in the
+# repository of the directory $1. An untracked file makes no difference here. A
+# git error returns 1.
+index_differs() {
+  local status=0
+  gate_git --no-optional-locks -C "${1:-.}" diff --quiet --no-ext-diff --ignore-submodules=dirty >/dev/null 2>&1 || status=$?
+  [ "$status" -eq 1 ]
+}
+
+# Returns 0 when the word $1 runs git, in any letter case, with or without the
+# `.exe` suffix of Git for Windows, as a name or as the last part of a path.
+is_git_word() {
+  case "$1" in
+    [Gg][Ii][Tt] | */[Gg][Ii][Tt] | [Gg][Ii][Tt].[Ee][Xx][Ee] | */[Gg][Ii][Tt].[Ee][Xx][Ee]) return 0 ;;
+  esac
+  return 1
+}
+
+# Marks the open `git commit` as taking content from the work tree.
+view_from_tree() {
+  view_index=$((view_index - 1))
+  view_tree=1
+  seg_state=read_only_args
+  seg_skip=0
+}
+
+# Reads one argument of `git commit` for view_token. An argument that can name
+# a path, or that the gate does not know, takes content from the work tree.
+view_commit_arg() {
+  local val="$1" dyn="$2" split="$3" letters
+  # An expansion outside quotes can give any number of words.
+  if [ "$split" -eq 1 ]; then
+    view_from_tree
     return 0
   fi
-  runner_desc="$TRUSTED_FALLOW"
-
-  version_raw="$(run_fallow --version 2>/dev/null || true)"
-  version="${version_raw#fallow }"
-  version="${version%% *}"
-
-  min_version="${FALLOW_GATE_MIN_VERSION-2.85.0}"
-  if [ -n "$min_version" ] && [ -n "$version" ]; then
-    lower="$(printf '%s\n%s\n' "$min_version" "$version" | sort -V | head -n1)"
-    if [ "$lower" != "$min_version" ]; then
-      {
-        echo "fallow plugin gate: $runner_desc is fallow $version, below the required $min_version."
-        echo "fallow plugin gate: the commit or push continues without a fallow audit."
-        echo "fallow plugin gate: upgrade fallow (npm install -g fallow@latest or cargo install fallow-cli) to turn the gate on."
-      } >&2
-      return 0
-    fi
+  if [ "$seg_skip" -eq 1 ]; then
+    seg_skip=0
+    return 0
   fi
+  case "$val" in
+    --message | --file | --reuse-message | --reedit-message | --fixup | --squash | --author | \
+      --date | --template | --cleanup | --trailer)
+      seg_skip=1
+      return 0
+      ;;
+    --message=* | --file=* | --reuse-message=* | --reedit-message=* | --fixup=* | --squash=* | \
+      --author=* | --date=* | --template=* | --cleanup=* | --trailer=* | --gpg-sign | \
+      --gpg-sign=* | --untracked-files | --untracked-files=* | --amend | --signoff | --edit | \
+      --allow-empty | --allow-empty-message | --reset-author | --status | --verify | --verbose | \
+      --quiet | --dry-run | --short | --branch | --porcelain | --long | --null | --no-*)
+      return 0
+      ;;
+    --)
+      seg_state=commit_paths
+      return 0
+      ;;
+    -[!-]*) ;;
+    *)
+      view_from_tree
+      return 0
+      ;;
+  esac
+  letters="${val#-}"
+  while [ -n "$letters" ]; do
+    case "$letters" in
+      # The value is the rest of the word or the next word. The text of a
+      # command substitution is not in the word, so $2 shows such a value.
+      [mFCct]*)
+        [ -n "${letters:1}" ] || [ "$dyn" -eq 1 ] || seg_skip=1
+        return 0
+        ;;
+      [Su]*) return 0 ;;
+      [qvsnez]*) letters="${letters:1}" ;;
+      *)
+        view_from_tree
+        return 0
+        ;;
+    esac
+  done
+  [ "$dyn" -eq 0 ] || view_from_tree
+}
 
-  if run_fallow audit --format json --quiet --explain --gate-marker agent >"$TMP_JSON" 2>"$TMP_ERR"; then
+# Classifies one word of a command for set_commit_view. $1 is the word, $2 is 1
+# for a word with an expansion or a glob, $3 is 1 for an assignment, $4 is 1
+# for a word with a quote and $5 is 1 for an expansion outside double quotes.
+view_token() {
+  local val="$1" dyn="$2" assign="$3" quoted="$4" split="$5"
+  if [ "$seg_after_redir" -eq 1 ]; then
+    seg_after_redir=0
+    return 0
+  fi
+  case "$seg_state" in
+    read_only_args) return 0 ;;
+    commit_args)
+      view_commit_arg "$val" "$dyn" "$split"
+      return 0
+      ;;
+    commit_paths)
+      view_from_tree
+      return 0
+      ;;
+    git_opts)
+      if [ "$seg_skip" -eq 1 ]; then
+        seg_skip=0
+        return 0
+      fi
+      case "$val" in
+        --git-dir | --work-tree)
+          view_changed=1
+          seg_skip=1
+          return 0
+          ;;
+        --git-dir=* | --work-tree=*)
+          view_changed=1
+          return 0
+          ;;
+        -C | -c | --namespace | --config-env | --super-prefix | --exec-path | --list-cmds | --attr-source)
+          seg_skip=1
+          return 0
+          ;;
+        -*) return 0 ;;
+      esac
+      seg_state=read_only_args
+      case "$val" in
+        commit)
+          view_index=$((view_index + 1))
+          seg_state=commit_args
+          [ "$view_changed" -eq 0 ] || view_from_tree
+          ;;
+        add | am | apply | cherry-pick | merge | mv | pull | read-tree | rebase | reset | \
+          restore | revert | rm | stage | stash | update-index) view_changed=1 ;;
+        blame | branch | cat-file | config | describe | diff | diff-files | diff-index | \
+          diff-tree | fetch | grep | log | ls-files | ls-remote | ls-tree | merge-base | \
+          reflog | remote | rev-list | rev-parse | shortlog | show | show-ref | status | \
+          symbolic-ref | tag | version) ;;
+        # A push, and a command that can change the index and the work tree.
+        *) view_tree=1 ;;
+      esac
+      return 0
+      ;;
+  esac
+  if is_git_word "$val"; then
+    seg_state=git_opts
+    return 0
+  fi
+  [ "$seg_state" = cmd ] || return 0
+  if [ "$assign" -eq 1 ]; then
+    # These variables select another index or work tree.
+    case "$val" in
+      GIT_INDEX_FILE=* | GIT_DIR=* | GIT_WORK_TREE=*) view_changed=1 ;;
+    esac
+    return 0
+  fi
+  if [ "$quoted" -eq 0 ]; then
+    case "$val" in
+      if | then | elif | else | fi | do | done | while | until | '{' | '}' | '!' | time | command | env) return 0 ;;
+    esac
+  fi
+  case "$val" in
+    cd | pushd | popd | pwd | set | true | : | test | '[' | '[[' | sleep | date | \
+      echo | printf | cat | head | tail | wc | ls | grep | rg)
+      seg_state=read_only_args
+      return 0
+      ;;
+  esac
+  view_tree=1
+  seg_state=other
+}
+
+view_finish_token() {
+  local val="$tok_val" dyn="$tok_dyn" assign="$tok_assign"
+  local seen="$tok_seen" quoted="$tok_quoted" split="$tok_split"
+  tok_val=""
+  tok_dyn=0
+  tok_assign=0
+  tok_seen=0
+  tok_quoted=0
+  tok_split=0
+  [ "$seen" -eq 1 ] || return 0
+  if [ "$seg_after_redir" -eq 2 ]; then
+    seg_after_redir=0
+    hd_delim+=("$val")
+    hd_strip+=("$hd_next_strip")
+    hd_quoted+=("$quoted")
+    hd_next_strip=0
+    return 0
+  fi
+  view_token "$val" "$dyn" "$assign" "$quoted" "$split"
+}
+
+view_new_command() {
+  seg_state=cmd
+  seg_skip=0
+  seg_after_redir=0
+}
+
+view_push_nested() {
+  quote_stack+=("$1")
+  param_stack+=("$param_depth")
+  seg_stack+=("$seg_state:$seg_skip:$seg_after_redir:$hd_floor:$hd_idx")
+  tok_val_stack+=("$tok_val")
+  tok_meta_stack+=("$tok_dyn:$tok_assign:$tok_seen:$tok_quoted:$tok_split")
+  quote=""
+  param_depth=0
+  hd_floor="${#hd_delim[@]}"
+  view_new_command
+  tok_val=""
+  tok_dyn=0
+  tok_assign=0
+  tok_seen=0
+  tok_quoted=0
+  tok_split=0
+}
+
+view_pop_nested() {
+  local top_idx=$((${#quote_stack[@]} - 1))
+  VIEW_POPPED="${quote_stack[top_idx]}"
+  param_depth="${param_stack[top_idx]}"
+  IFS=: read -r seg_state seg_skip seg_after_redir hd_floor hd_idx <<<"${seg_stack[top_idx]}"
+  tok_val="${tok_val_stack[top_idx]}"
+  IFS=: read -r tok_dyn tok_assign tok_seen tok_quoted tok_split <<<"${tok_meta_stack[top_idx]}"
+  unset "quote_stack[$top_idx]" "param_stack[$top_idx]" "seg_stack[$top_idx]" "tok_val_stack[$top_idx]" "tok_meta_stack[$top_idx]"
+  case "$VIEW_POPPED" in
+    u | a | '`' | H | Hb) quote="" ;;
+    '"`') quote='"' ;;
+    *) quote="$VIEW_POPPED" ;;
+  esac
+  # A `git add` in the arguments of `git commit` runs before the commit.
+  if [ "$seg_state" = commit_args ] && [ "$view_changed" -eq 1 ]; then
+    view_from_tree
+  fi
+}
+
+view_drop_heredocs() {
+  local last
+  while [ "${#hd_delim[@]}" -gt "$hd_floor" ]; do
+    last=$((${#hd_delim[@]} - 1))
+    unset "hd_delim[$last]" "hd_strip[$last]" "hd_quoted[$last]"
+  done
+}
+
+# Tokenizes the command $1 for set_commit_view and feeds each completed word to
+# view_token. Returns 0 when the command cannot be read to the end (over
+# VIEW_SCAN_LIMIT characters, or with an unclosed quote, substitution or
+# here-document), and 1 when every token was classified.
+scan_commit_view() {
+  # Check the length before stripping CR: parameter replacement on a long
+  # string is quadratic in bash 3.2.
+  [ "${#1}" -le "$VIEW_SCAN_LIMIT" ] || return 0
+  local LC_ALL=C
+  local cmd="${1//$'\r'/}" n i=0 c next top_tag="" VIEW_POPPED="" tab=$'\t'
+  local quote="" param_depth=0
+  local tok_val="" tok_dyn=0 tok_assign=0 tok_seen=0 tok_quoted=0 tok_split=0
+  local seg_state=cmd seg_skip=0 seg_after_redir=0
+  local in_hd=0 hd_idx=0 hd_next_strip=0 hd_line_end hd_line hd_prefix hd_matched hd_floor=0
+  local assign_lhs
+  local -a quote_stack=() param_stack=() seg_stack=() tok_val_stack=() tok_meta_stack=()
+  local -a hd_delim=() hd_strip=() hd_quoted=()
+
+  n="${#cmd}"
+
+  while [ "$i" -lt "$n" ]; do
+    if [ "$in_hd" -eq 1 ]; then
+      if [ "$i" -eq 0 ] || [ "${cmd:i-1:1}" = "$GATE_NL" ]; then
+        hd_line_end="$i"
+        while [ "$hd_line_end" -lt "$n" ] && [ "${cmd:hd_line_end:1}" != "$GATE_NL" ]; do
+          hd_line_end=$((hd_line_end + 1))
+        done
+        hd_line="${cmd:i:hd_line_end-i}"
+        hd_matched=0
+        if [ "$hd_line" = "${hd_delim[hd_idx]}" ]; then
+          hd_matched=1
+        elif [ "${hd_strip[hd_idx]}" -eq 1 ]; then
+          case "$hd_line" in
+            *"${hd_delim[hd_idx]}")
+              hd_prefix="${hd_line%"${hd_delim[hd_idx]}"}"
+              case "$hd_prefix" in
+                *[!"$tab"]*) ;;
+                *) hd_matched=1 ;;
+              esac
+              ;;
+          esac
+        fi
+        if [ "$hd_matched" -eq 1 ]; then
+          i=$((hd_line_end + 1))
+          hd_idx=$((hd_idx + 1))
+          if [ "$hd_idx" -ge "${#hd_delim[@]}" ]; then
+            in_hd=0
+            view_drop_heredocs
+          fi
+          continue
+        fi
+        if [ "${hd_quoted[hd_idx]}" -eq 1 ]; then
+          i=$((hd_line_end + 1))
+          continue
+        fi
+      fi
+      c="${cmd:i:1}"
+      if [ "$c" = \\ ]; then
+        next="${cmd:i+1:1}"
+        case "$next" in
+          '$' | '`' | \\ | "$GATE_NL") i=$((i + 2)) ;;
+          *) i=$((i + 1)) ;;
+        esac
+        continue
+      fi
+      if [ "$c" = '$' ] && [ "${cmd:i+1:1}" = '(' ]; then
+        in_hd=0
+        view_push_nested "H"
+        i=$((i + 2))
+        continue
+      fi
+      if [ "$c" = '`' ]; then
+        in_hd=0
+        view_push_nested "Hb"
+        i=$((i + 1))
+        continue
+      fi
+      i=$((i + 1))
+      continue
+    fi
+
+    c="${cmd:i:1}"
+    if [ "$quote" = "'" ]; then
+      if [ "$c" = "'" ]; then
+        quote=""
+      else
+        tok_val+="$c"
+      fi
+      i=$((i + 1))
+      continue
+    fi
+    if [ "$quote" = '$' ]; then
+      if [ "$c" = \\ ]; then
+        i=$((i + 1))
+        if [ "$i" -lt "$n" ]; then
+          tok_val+="${cmd:i:1}"
+        fi
+      elif [ "$c" = "'" ]; then
+        quote=""
+      else
+        tok_val+="$c"
+      fi
+      i=$((i + 1))
+      continue
+    fi
+    if [ "$quote" = '"' ]; then
+      case "$c" in
+        '"')
+          quote=""
+          ;;
+        \\)
+          next="${cmd:i+1:1}"
+          if [ "$next" = "$GATE_NL" ]; then
+            i=$((i + 2))
+            continue
+          fi
+          case "$next" in
+            '$' | '`' | '"' | \\)
+              tok_val+="$next"
+              i=$((i + 1))
+              ;;
+            *)
+              tok_val+="$c"
+              ;;
+          esac
+          ;;
+        '`')
+          tok_dyn=1
+          view_push_nested '"`'
+          i=$((i + 1))
+          continue
+          ;;
+        '$')
+          tok_dyn=1
+          next="${cmd:i+1:1}"
+          if [ "$next" = '(' ]; then
+            view_push_nested '"'
+            i=$((i + 2))
+            continue
+          fi
+          tok_val+="$c"
+          ;;
+        *)
+          tok_val+="$c"
+          ;;
+      esac
+      i=$((i + 1))
+      continue
+    fi
+
+    if [ "$param_depth" -gt 0 ]; then
+      case "$c" in
+        "'" | '"')
+          quote="$c"
+          tok_seen=1
+          tok_quoted=1
+          ;;
+        \\)
+          next="${cmd:i+1:1}"
+          if [ "$next" = "$GATE_NL" ]; then
+            i=$((i + 2))
+            continue
+          fi
+          if [ "$((i + 1))" -lt "$n" ]; then
+            tok_val+="$next"
+            i=$((i + 1))
+          fi
+          ;;
+        '`')
+          tok_dyn=1
+          view_push_nested '`'
+          i=$((i + 1))
+          continue
+          ;;
+        '$')
+          tok_dyn=1
+          next="${cmd:i+1:1}"
+          if [ "$next" = '(' ]; then
+            view_push_nested ""
+            i=$((i + 2))
+            continue
+          elif [ "$next" = '{' ]; then
+            param_depth=$((param_depth + 1))
+            tok_val+='$'
+            tok_val+='{'
+            i=$((i + 2))
+            continue
+          fi
+          tok_val+="$c"
+          ;;
+        '}')
+          param_depth=$((param_depth - 1))
+          tok_val+="$c"
+          ;;
+        *)
+          tok_val+="$c"
+          ;;
+      esac
+      i=$((i + 1))
+      continue
+    fi
+
+    case "$c" in
+      ' ' | $'\t')
+        view_finish_token
+        ;;
+      $'\n')
+        view_finish_token
+        if [ "${#hd_delim[@]}" -gt "$hd_floor" ]; then
+          in_hd=1
+          hd_idx="$hd_floor"
+        fi
+        view_new_command
+        ;;
+      ';')
+        view_finish_token
+        view_new_command
+        ;;
+      '&')
+        view_finish_token
+        if [ "${cmd:i+1:1}" = '>' ]; then
+          i=$((i + 1))
+          continue
+        fi
+        view_new_command
+        ;;
+      '|')
+        view_finish_token
+        if [ "${cmd:i+1:1}" = '|' ] || [ "${cmd:i+1:1}" = '&' ]; then
+          i=$((i + 1))
+        fi
+        view_new_command
+        ;;
+      '#')
+        if [ "$tok_seen" -eq 0 ]; then
+          while [ "$i" -lt "$n" ] && [ "${cmd:i:1}" != "$GATE_NL" ]; do
+            i=$((i + 1))
+          done
+          continue
+        fi
+        tok_val+="$c"
+        ;;
+      "'")
+        quote="'"
+        tok_seen=1
+        tok_quoted=1
+        ;;
+      '"')
+        quote='"'
+        tok_seen=1
+        tok_quoted=1
+        ;;
+      \\)
+        next="${cmd:i+1:1}"
+        if [ "$next" = "$GATE_NL" ]; then
+          i=$((i + 2))
+          continue
+        fi
+        tok_seen=1
+        tok_quoted=1
+        if [ "$((i + 1))" -lt "$n" ]; then
+          tok_val+="$next"
+          i=$((i + 1))
+        fi
+        ;;
+      '`')
+        top_tag=""
+        [ "${#quote_stack[@]}" -eq 0 ] || top_tag="${quote_stack[${#quote_stack[@]}-1]}"
+        if [ "$top_tag" = '`' ] || [ "$top_tag" = '"`' ] || [ "$top_tag" = Hb ]; then
+          view_finish_token
+          view_pop_nested
+          [ "$VIEW_POPPED" != Hb ] || in_hd=1
+        else
+          tok_seen=1
+          tok_dyn=1
+          tok_split=1
+          view_push_nested '`'
+        fi
+        ;;
+      '$')
+        tok_seen=1
+        tok_dyn=1
+        tok_split=1
+        next="${cmd:i+1:1}"
+        if [ "$next" = '(' ]; then
+          view_push_nested ""
+          i=$((i + 2))
+          continue
+        elif [ "$next" = "'" ]; then
+          quote='$'
+          tok_quoted=1
+          i=$((i + 2))
+          continue
+        elif [ "$next" = '{' ]; then
+          param_depth=$((param_depth + 1))
+          tok_val+='$'
+          tok_val+='{'
+          i=$((i + 2))
+          continue
+        fi
+        tok_val+="$c"
+        ;;
+      '(')
+        view_finish_token
+        top_tag=""
+        [ "${#quote_stack[@]}" -eq 0 ] || top_tag="${quote_stack[${#quote_stack[@]}-1]}"
+        if [ "$top_tag" = a ] || { [ "$i" -gt 0 ] && [ "${cmd:i-1:1}" = '(' ]; }; then
+          view_push_nested "a"
+        else
+          view_push_nested "u"
+        fi
+        ;;
+      ')')
+        view_finish_token
+        if [ "${#quote_stack[@]}" -gt 0 ]; then
+          view_pop_nested
+          [ "$VIEW_POPPED" != H ] || in_hd=1
+        else
+          view_new_command
+        fi
+        ;;
+      '<' | '>')
+        next="${cmd:i+1:1}"
+        if [ "$next" = '(' ]; then
+          tok_seen=1
+          tok_dyn=1
+          tok_split=1
+          view_push_nested ""
+          i=$((i + 2))
+          continue
+        fi
+        # Numeric fd prefix (`2>/dev/null`) belongs to the redirection, not a word.
+        if [ "$tok_seen" -eq 1 ]; then
+          case "$tok_quoted$tok_dyn$tok_val" in
+            00 | 1* | 01* | *[!0-9]*) view_finish_token ;;
+            *)
+              tok_val=""
+              tok_dyn=0
+              tok_assign=0
+              tok_seen=0
+              tok_quoted=0
+              tok_split=0
+              ;;
+          esac
+        fi
+        top_tag=""
+        [ "${#quote_stack[@]}" -eq 0 ] || top_tag="${quote_stack[${#quote_stack[@]}-1]}"
+        if [ "$c" = '<' ] && [ "$next" = '<' ] && [ "${cmd:i+2:1}" != '<' ] && [ "$top_tag" != a ]; then
+          i=$((i + 2))
+          hd_next_strip=0
+          if [ "${cmd:i:1}" = '-' ]; then
+            hd_next_strip=1
+            i=$((i + 1))
+          fi
+          seg_after_redir=2
+          continue
+        fi
+        if [ "$next" = '&' ]; then
+          i=$((i + 2))
+          case "${cmd:i:1}" in
+            [0-9-])
+              while [ "$i" -lt "$n" ]; do
+                case "${cmd:i:1}" in
+                  [0-9-]) i=$((i + 1)) ;;
+                  *) break ;;
+                esac
+              done
+              ;;
+            *) seg_after_redir=1 ;;
+          esac
+          continue
+        fi
+        while [ "$((i + 1))" -lt "$n" ] && { [ "${cmd:i+1:1}" = "$c" ] || [ "${cmd:i+1:1}" = '-' ] || [ "${cmd:i+1:1}" = '|' ]; }; do
+          i=$((i + 1))
+        done
+        seg_after_redir=1
+        ;;
+      '?' | '*' | '[' | '{')
+        tok_seen=1
+        if [ "$c" != '{' ] || [ -n "$tok_val" ] || { [ "$((i + 1))" -lt "$n" ] && [ "${cmd:i+1:1}" != ' ' ] && [ "${cmd:i+1:1}" != $'\t' ] && [ "${cmd:i+1:1}" != "$GATE_NL" ]; }; then
+          tok_dyn=1
+          tok_split=1
+        fi
+        tok_val+="$c"
+        ;;
+      '=')
+        tok_seen=1
+        if [ "$tok_quoted" -eq 0 ] && [ "$tok_dyn" -eq 0 ] && [ "$tok_assign" -eq 0 ]; then
+          assign_lhs="${tok_val%+}"
+          case "$assign_lhs" in
+            [A-Za-z_] | [A-Za-z_]*[A-Za-z0-9_])
+              case "$assign_lhs" in
+                *[!A-Za-z0-9_]*) ;;
+                *) tok_assign=1 ;;
+              esac
+              ;;
+          esac
+        fi
+        tok_val+="$c"
+        ;;
+      *)
+        tok_seen=1
+        tok_val+="$c"
+        ;;
+    esac
+    i=$((i + 1))
+  done
+
+  view_finish_token
+  if [ -n "$quote" ] || [ "$param_depth" -gt 0 ] || [ "${#quote_stack[@]}" -gt 0 ] || [ "$in_hd" -eq 1 ]; then
+    return 0
+  fi
+  return 1
+}
+
+# Sets COMMIT_VIEW to the content that the git write $1 sends:
+#   tree   the work tree
+#   index  the index, which a plain `git commit` records
+#   both   the index and the work tree
+# The gate runs before the command. A `git add` in the command, `commit -a` and
+# a pathspec take their content from the work tree, so the index is old there.
+# The audit reads the index alone only when the gate knows each command and
+# none of them changes the index.
+set_commit_view() {
+  local view_index=0 view_tree=0 view_changed=0
+  if scan_commit_view "$1" || [ "$view_index" -eq 0 ]; then
+    return 0
+  fi
+  COMMIT_VIEW=index
+  if [ "$view_tree" -eq 1 ] || [ "$view_changed" -eq 1 ]; then
+    COMMIT_VIEW=both
+  fi
+}
+
+# Audits the work tree ($1 is `tree`) or the staged content (`index`) in the
+# current directory. Returns 2 when fallow audit returns verdict fail, else 0.
+audit_view() {
+  local view="$1" status verdict is_error msg err_line
+  local -a args=(audit --format json --quiet --explain --gate-marker agent)
+  [ "$view" != index ] || args+=(--staged)
+
+  if run_fallow "${args[@]}" >"$TMP_JSON" 2>"$TMP_ERR"; then
     status=0
   else
     status=$?
@@ -1411,6 +2078,7 @@ audit_here() {
   is_error="$(jq -r '.error // false' <"$TMP_JSON" 2>/dev/null || echo false)"
 
   if [ "$verdict" = "fail" ]; then
+    [ "$view" != index ] || echo "$GATE_INDEX_NOTE" >&2
     echo "fallow plugin gate: blocked by fallow ${version:-unknown} at $runner_desc in $PWD" >&2
     cat "$TMP_JSON" >&2
     return 2
@@ -1435,6 +2103,53 @@ audit_here() {
     fi
   fi
   return 0
+}
+
+# Audits the current directory. Returns 2 when fallow audit returns verdict
+# fail, else 0.
+audit_here() {
+  local runner_desc version_raw version min_version
+  # The audit runs only the fallow that find_trusted_fallow finds. It never
+  # runs a project-local launcher, yarn or npx.
+  if ! find_trusted_fallow; then
+    {
+      echo "fallow plugin gate: the fallow binary is not installed (tried each absolute PATH entry outside node_modules, outside the session tree and outside a version-manager shim directory)."
+      [ "$SKIPPED_SHIM" -eq 0 ] || echo "fallow plugin gate: a fallow in a version-manager shim directory is not used, because a shim can run the fallow that the project installs."
+      echo "fallow plugin gate: the commit or push continues without a fallow audit."
+      echo "fallow plugin gate: install fallow globally outside a version manager (npm install -g fallow or cargo install fallow-cli) to turn the gate on, or set FALLOW_PLUGIN_GATE=off to hide this notice."
+    } >&2
+    return 0
+  fi
+  runner_desc="$TRUSTED_FALLOW"
+
+  version_raw="$(run_fallow --version 2>/dev/null || true)"
+  version_raw="${version_raw%%"$GATE_NL"*}"
+  version="${version_raw#fallow }"
+  version="${version%% *}"
+
+  min_version="${FALLOW_GATE_MIN_VERSION-2.85.0}"
+  if [ -n "$min_version" ] && [ -n "$version" ]; then
+    if ! version_from "$version" "$min_version"; then
+      {
+        echo "fallow plugin gate: $runner_desc is fallow $version, below the required $min_version."
+        echo "fallow plugin gate: the commit or push continues without a fallow audit."
+        echo "fallow plugin gate: upgrade fallow (npm install -g fallow@latest or cargo install fallow-cli) to turn the gate on."
+      } >&2
+      return 0
+    fi
+  fi
+
+  if [ "$COMMIT_VIEW" = tree ] || ! index_differs .; then
+    audit_view tree
+  elif [ -n "$version" ] && ! version_from "$version" "$GATE_STAGED_VERSION"; then
+    echo "fallow plugin gate: $runner_desc is fallow $version, which cannot audit the staged content, so the audit reads the work tree. Upgrade fallow (npm install -g fallow@latest or cargo install fallow-cli) to audit the staged content." >&2
+    audit_view tree
+  else
+    if [ "$COMMIT_VIEW" != index ]; then
+      audit_view tree || return $?
+    fi
+    audit_view index
+  fi
 }
 
 # The gate excludes the trees of every audit root before the first audit, so
@@ -1466,6 +2181,24 @@ if ! find_trusted_fallow && find_fallow_without ${BASE_TREES[@]+"${BASE_TREES[@]
     echo "fallow plugin gate: install fallow globally outside that tree (npm install -g fallow or cargo install fallow-cli), or set FALLOW_PLUGIN_GATE=off to turn the gate off."
   } >&2
   exit 2
+fi
+
+# Classify the commit view only when the command mentions `commit` and the
+# index of an audit root differs from its work tree. The scan sets LC_ALL, so
+# it runs here and not in a subshell.
+HAS_COMMIT=0
+shopt -s nocasematch
+case "$FLAT" in
+  *commit*) HAS_COMMIT=1 ;;
+esac
+shopt -u nocasematch
+if [ "$HAS_COMMIT" -eq 1 ]; then
+  for root in "${AUDITS[@]}"; do
+    if index_differs "$root"; then
+      set_commit_view "$CMD"
+      break
+    fi
+  done
 fi
 
 # The temporary files come after the last tree is known, so mktemp and rm

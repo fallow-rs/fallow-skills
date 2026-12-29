@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- The plugin commit gate runs `fallow audit --staged` for a plain `git commit` when the index differs from the work tree (requires fallow 3.43.0 or later; older versions fall back to the work tree with a notice). Commands that commit work-tree content (`git commit -a`, pathspecs, or `git add` before `git commit`) keep the work-tree check.
 - The commit gate now also runs for a command of the Claude Code `Monitor` tool. Claude Code versions before 2.1.314 do not run a `Bash` hook for that tool. When the project has a gate from `fallow agent install` with the matcher `Bash`, the plugin gate audits the `Monitor` command itself.
 - The commit gate now runs for `git subtree push`. It also audits the directory of `env -C <dir> git commit` and `sudo -D <dir> git commit`.
 - The commit gate now runs for a `git commit` or `git push` after a quoted option value with a blank, for example `git -c user.name="A B" commit`. It also finds a quoted `-C` target with a blank, for example `git -C "../my app" push>/dev/null`. Before, the gate skipped such a command.

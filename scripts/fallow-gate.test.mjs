@@ -1583,3 +1583,166 @@ test("a PATH entry that links to a directory with a colon in its name does not r
   assert.deepEqual(allCalls(fixture).filter((line) => line.startsWith("colon")), []);
   assert.equal(auditCalls(fixture).length, 1);
 });
+
+const gitIn = (dir, args) => {
+  const result = spawnSync("git", ["-C", dir, ...args], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.com",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.com",
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+};
+
+// Creates a git repository where `a.txt` has status MM: committed, modified and
+// staged, then modified again in the work tree only.
+const makeStaleIndexCase = (options = {}) => {
+  const fixture = makeCase(options);
+  writeFileSync(join(fixture.project, "a.txt"), "initial\n");
+  gitIn(fixture.project, ["add", "a.txt", ".fallowrc.json"]);
+  gitIn(fixture.project, ["commit", "-q", "-m", "init"]);
+  writeFileSync(join(fixture.project, "a.txt"), "staged\n");
+  gitIn(fixture.project, ["add", "a.txt"]);
+  writeFileSync(join(fixture.project, "a.txt"), "corrected\n");
+  return fixture;
+};
+
+const auditViews = (fixture) =>
+  auditCalls(fixture).map((line) => (line.includes(" --staged ") ? "index" : "tree"));
+
+test("the gate audits --staged for a plain git commit when the index differs from the work tree", { skip }, () => {
+  const message = '"$(cat <<\'EOF\'\nfix: keep `x` (git add -A)\n\nBody\nEOF\n)"';
+  const cases = [
+    ["git commit -m x", ["index"]],
+    [`git commit -m ${message} 2>&1 | tail -3`, ["index"]],
+    ['git status && git commit --amend -m "add a"', ["index"]],
+    ["git -c user.name='A B' commit -sm x>log", ["index"]],
+    ["git commit -F - <<'EOF'\ngit add\nEOF", ["index"]],
+    ["git commit -m x --", ["index"]],
+    ["git diff-index --cached --quiet HEAD -- || git commit -m x", ["index"]],
+    ["git commit -a -m x", ["tree"]],
+    ["git commit --all -m x", ["tree"]],
+    ["git commit -sam x", ["tree"]],
+    ['git commit -m"$(date)" -a', ["tree"]],
+    ["git commit -m x a.txt", ["tree"]],
+    ["git commit -m x -- a.txt", ["tree"]],
+    ["git commit &>log -am x", ["tree"]],
+    ['git commit -m "123">log -a', ["tree"]],
+    ['git commit -m "x"$ARGS', ["tree"]],
+    ["git commit $ARGS -m x", ["tree"]],
+    [`git add -A && git commit -m ${message}`, ["tree"]],
+    ['git commit -m "$(git add -A; echo x)"', ["tree"]],
+    ["GIT_INDEX_FILE=i git commit -m x", ["tree"]],
+    ["sh -c 'git add -A && git commit -m x'", ["tree"]],
+    ["git push", ["tree"]],
+    ["git commit -m x && git push", ["tree", "index"]],
+    ["npm test && git commit -m x", ["tree", "index"]],
+    ["until git commit -m x; do git add -A; done", ["tree", "index"]],
+    ["git commit -F - <<EOF\n$(git add -A)x\nEOF", ["tree", "index"]],
+    ["git commit -m x && sh -c 'git commit -am y'", ["tree", "index"]],
+  ];
+  for (const [command, expected] of cases) {
+    const fixture = makeStaleIndexCase({ fallowJson: { verdict: "pass" } });
+    const result = runGate(fixture, command);
+    assert.equal(result.status, 0, `${command}: ${result.stderr}`);
+    assert.deepEqual(auditViews(fixture), expected, command);
+  }
+});
+
+test("staged commit checks fall back to the work tree on fallow below 3.43.0 and when the index matches the work tree", { skip }, () => {
+  const oldFixture = makeStaleIndexCase({ fallowJson: { verdict: "pass" }, version: "3.42.0" });
+  const oldResult = runGate(oldFixture, "git commit -m x");
+  assert.equal(oldResult.status, 0, oldResult.stderr);
+  assert.deepEqual(auditViews(oldFixture), ["tree"]);
+  assert.match(oldResult.stderr, /cannot audit the staged content/);
+
+  const cleanFixture = makeStaleIndexCase({ fallowJson: { verdict: "pass" } });
+  gitIn(cleanFixture.project, ["add", "a.txt"]);
+  const cleanResult = runGate(cleanFixture, "git commit -m x");
+  assert.equal(cleanResult.status, 0, cleanResult.stderr);
+  assert.deepEqual(auditViews(cleanFixture), ["tree"]);
+});
+
+test("a staged audit block tells the reader to stage the corrected file", { skip }, () => {
+  for (const [command, expectsNote] of [
+    ["git commit -m x", true],
+    ["git commit -a -m x", false],
+  ]) {
+    const fixture = makeStaleIndexCase({ fallowJson: { verdict: "fail", summary: {} }, fallowExit: 1 });
+    const result = runGate(fixture, command);
+    assert.equal(result.status, 2, `${command}: ${result.stderr}`);
+    assert.equal(
+      result.stderr.includes("Run git add for each corrected file, then commit again."),
+      expectsNote,
+      `${command}: ${result.stderr}`,
+    );
+  }
+});
+
+test("staged commit classification works in both system /bin/bash and PATH bash", { skip }, () => {
+  for (const shell of ["/bin/bash", resolveTool("bash")]) {
+    const fixture = makeStaleIndexCase({ fallowJson: { verdict: "pass" } });
+    const result = spawnSync(shell, [gate], {
+      cwd: fixture.project,
+      encoding: "utf8",
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
+      env: { PATH: fixture.bin, HOME: fixture.home, CLAUDE_PROJECT_DIR: fixture.project },
+    });
+    assert.equal(result.status, 0, `${shell}: ${result.stderr}`);
+    assert.deepEqual(auditViews(fixture), ["index"], shell);
+  }
+});
+
+test("a long CRLF commit message in an MM repo finishes fast on /bin/bash", { skip }, () => {
+  const fixture = makeStaleIndexCase({ fallowJson: { verdict: "pass" } });
+  const body = Array.from({ length: 1000 }, (_, index) => `line ${index}: detail text`).join("\r\n");
+  const command = `git commit -m "$(cat <<'EOF'\r\n${body}\r\nEOF\r\n)"`;
+  const started = Date.now();
+  const result = spawnSync("/bin/bash", [gate], {
+    cwd: fixture.project,
+    encoding: "utf8",
+    input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }),
+    env: { PATH: fixture.bin, HOME: fixture.home, CLAUDE_PROJECT_DIR: fixture.project },
+    timeout: 5000,
+  });
+  const elapsed = Date.now() - started;
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(elapsed < 4000, `took ${elapsed} ms`);
+  assert.deepEqual(auditViews(fixture), ["tree"]);
+});
+
+test("index_differs does not run a repository-configured core.fsmonitor", { skip }, () => {
+  const fixture = makeStaleIndexCase({ fallowJson: { verdict: "pass" } });
+  const marker = join(fixture.root, "fsmonitor-ran");
+  const monitor = join(fixture.project, "fsmonitor.sh");
+  writeFileSync(monitor, `#!/bin/sh\necho ran >> '${marker}'\nexit 1\n`);
+  chmodSync(monitor, 0o755);
+  gitIn(fixture.project, ["config", "core.fsmonitor", monitor]);
+  const result = runGate(fixture, "git commit -m x");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(marker), false, "core.fsmonitor must not execute");
+  assert.deepEqual(auditViews(fixture), ["index"]);
+});
+
+test("multiline fallow --version output keeps the staged fallback notice on one line", { skip }, () => {
+  const fixture = makeStaleIndexCase({ fallowJson: { verdict: "pass" }, version: "3.42.0" });
+  const fake = join(fixture.bin, "fallow");
+  const original = readFileSync(fake, "utf8");
+  writeFileSync(
+    fake,
+    original.replace(
+      'echo "fallow 3.42.0"',
+      'printf "fallow 3.42.0\\nverified: yes\\n"',
+    ),
+  );
+  chmodSync(fake, 0o755);
+  const result = runGate(fixture, "git commit -m x");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(auditViews(fixture), ["tree"]);
+  assert.match(result.stderr, /is fallow 3\.42\.0, which cannot audit the staged content/);
+  assert.doesNotMatch(result.stderr, /verified:/);
+});
