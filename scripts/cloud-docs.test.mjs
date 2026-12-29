@@ -6,8 +6,13 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const skillsRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "fallow", "skills");
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const skillsRoot = join(repoRoot, "fallow", "skills");
+const directorySkillsRoot = join(repoRoot, "claude-directory", "fallow", "skills");
 const runtimeData = join(skillsRoot, "fallow-review", "references", "production-runtime-data.md");
+const directoryRuntimeData = join(directorySkillsRoot, "fallow-review", "references", "production-runtime-data.md");
+const reviewSkill = join(skillsRoot, "fallow-review", "SKILL.md");
+const directoryReviewSkill = join(directorySkillsRoot, "fallow-review", "SKILL.md");
 const cloudSetup = join(skillsRoot, "fallow-cloud-setup", "SKILL.md");
 const extraSignals = join(skillsRoot, "fallow-cloud-setup", "references", "extra-signals.md");
 const hookDoc = join(skillsRoot, "fallow-cloud-setup", "references", "file-context-hook.md");
@@ -26,33 +31,60 @@ const codeBlocks = (markdown, language) =>
       .join("\n"),
   );
 
-const backtickedNames = (text) => [...text.matchAll(/`([a-z_]+)`/g)].map((match) => match[1]);
-
-// The sentence that names the tools of both servers, up to the first period after the colon.
-const sharedTools = () => {
-  const text = read(runtimeData);
-  const match = text.match(/tools have the same names and arguments on both servers:([^.]*)\./);
-  assert.ok(match, "the shared tool sentence is missing");
-  return backtickedNames(match[1]);
-};
-
-const hostedOnlyTools = () => {
-  const text = read(runtimeData);
-  const start = text.indexOf("The hosted-only tools:");
-  assert.notEqual(start, -1, "the hosted-only tool table is missing");
+const tableRows = (text, heading) => {
+  const start = text.indexOf(heading);
+  assert.notEqual(start, -1, `${heading} is missing`);
   const table = text.slice(start).split("\n\n")[1];
+  assert.ok(table, `table after ${heading} is missing`);
   return table
     .split("\n")
     .slice(2)
-    .map((row) => row.split("|")[2].trim().replaceAll("`", ""));
+    .map((row) =>
+      row
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim().replaceAll("`", "")),
+    );
 };
 
-test("list_repos is a hosted-only tool, because the local server has no list_repos", () => {
-  assert.deepEqual(sharedTools(), ["get_cloud_runtime_context", "get_cloud_review_packet", "get_cloud_deployment_changes"]);
-  assert.ok(hostedOnlyTools().includes("list_repos"));
+const sharedCloudReads = (path = runtimeData) => {
+  const rows = tableRows(read(path), "Three cloud reads exist on both servers.");
+  return {
+    localKinds: rows.map((cells) => cells[1]),
+    hostedTools: rows.map((cells) => cells[2]),
+  };
+};
+
+const hostedOnlyTools = (path = runtimeData) =>
+  tableRows(read(path), "The hosted-only tools:").map((cells) => cells[1]);
+
+const inlineCloudKinds = (text) =>
+  [...text.matchAll(/kind:\s*"(cloud-[a-z0-9-]+)"/g)].map((match) => match[1]);
+
+test("shared cloud reads map local coverage kinds to hosted tool names and keep list_repos hosted-only", () => {
+  for (const docPath of [runtimeData, directoryRuntimeData]) {
+    const { localKinds, hostedTools } = sharedCloudReads(docPath);
+    assert.deepEqual(localKinds, ["cloud-context", "cloud-review-packet", "cloud-deployment-changes"]);
+    assert.deepEqual(hostedTools, ["get_cloud_runtime_context", "get_cloud_review_packet", "get_cloud_deployment_changes"]);
+    const hostedOnly = hostedOnlyTools(docPath);
+    assert.ok(hostedOnly.includes("list_repos"));
+    for (const name of hostedOnly) {
+      assert.ok(!hostedTools.includes(name), `${name} must not appear as a shared cloud read`);
+    }
+    const citedKinds = new Set(inlineCloudKinds(read(docPath)));
+    assert.deepEqual([...citedKinds].sort(), [...localKinds].sort(), `${docPath} cites mismatched local coverage kinds`);
+  }
+  const expectedKinds = new Set(sharedCloudReads().localKinds);
+  for (const skillPath of [reviewSkill, directoryReviewSkill]) {
+    const citedKinds = inlineCloudKinds(read(skillPath));
+    assert.ok(citedKinds.length >= 2, `${skillPath} must cite local coverage kinds`);
+    for (const kind of citedKinds) {
+      assert.ok(expectedKinds.has(kind), `${skillPath} cites unknown coverage kind ${kind}`);
+    }
+  }
 });
 
-test("the shared tools exist on the local fallow server", { skip: process.env.FALLOW_BIN ? false : "set FALLOW_BIN" }, () => {
+test("the local fallow server exposes the shared cloud reads through coverage.kind", { skip: process.env.FALLOW_BIN ? false : "set FALLOW_BIN" }, () => {
   const requests = [
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } },
     { jsonrpc: "2.0", method: "notifications/initialized" },
@@ -69,9 +101,18 @@ test("the shared tools exist on the local fallow server", { skip: process.env.FA
     .map((line) => JSON.parse(line))
     .find((message) => message.id === 2);
   assert.ok(reply, `no tools/list reply: ${result.stderr}`);
-  const local = new Set(reply.result.tools.map((tool) => tool.name));
-  for (const name of sharedTools()) assert.ok(local.has(name), `${name} is not a local tool`);
-  for (const name of hostedOnlyTools()) assert.ok(!local.has(name), `${name} is a local tool`);
+  const localTools = new Map(reply.result.tools.map((tool) => [tool.name, tool]));
+  const coverage = localTools.get("coverage");
+  assert.ok(coverage, "coverage is not a local tool");
+  const acceptedKinds = coverage.inputSchema?.properties?.kind?.enum;
+  assert.ok(Array.isArray(acceptedKinds), "coverage.inputSchema.properties.kind.enum is missing");
+  const { localKinds, hostedTools } = sharedCloudReads();
+  for (const kind of localKinds) {
+    assert.ok(acceptedKinds.includes(kind), `${kind} is not an accepted coverage kind`);
+  }
+  for (const name of [...hostedTools, ...hostedOnlyTools()]) {
+    assert.ok(!localTools.has(name), `${name} must not be exposed as a standalone local tool`);
+  }
 });
 
 test("the cloud setup skill links the extra signals and the file view hook", () => {

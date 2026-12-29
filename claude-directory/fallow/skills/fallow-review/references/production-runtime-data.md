@@ -9,18 +9,18 @@ the key in this order: `--api-key`, `FALLOW_API_KEY`, then the key that
 `fallow cloud login` stored. `fallow cloud login` runs a device login in the
 browser and stores a read-only key in the OS keychain (or in
 `~/.config/fallow/credentials` when no keychain is available). `fallow cloud
-logout` removes it. The local MCP tools read `FALLOW_API_KEY` from the server
-environment only. Without a key, a cloud read is refused before it sends a
-request.
+logout` removes it. The local MCP server reads `FALLOW_API_KEY` from the server
+environment, or uses the key that `fallow cloud login` stored. Without a key, a
+cloud read is refused before it sends a request.
 
 ## Pick the smallest read
 
-| Question | CLI | MCP tool |
-|---|---|---|
-| Is a changed function hot, cold, or tested? | `fallow coverage review-packet --repo <owner/repo>` | `get_cloud_review_packet` |
-| Did the last deploy change what runs? | `fallow coverage deployment-changes --repo <owner/repo>` | `get_cloud_deployment_changes` |
-| Full runtime picture of the whole project | `fallow coverage analyze --cloud --repo <owner/repo> --format json --quiet` | `get_cloud_runtime_context` |
-| Static findings and production data of one file | `fallow inspect --file <path> --cloud --format json --quiet` | none |
+| Question | CLI | Local MCP | Hosted MCP |
+|---|---|---|---|
+| Is a changed function hot, cold, or tested? | `fallow coverage review-packet --repo <owner/repo>` | `coverage` (`kind: "cloud-review-packet"`) | `get_cloud_review_packet` |
+| Did the last deploy change what runs? | `fallow coverage deployment-changes --repo <owner/repo>` | `coverage` (`kind: "cloud-deployment-changes"`) | `get_cloud_deployment_changes` |
+| Full runtime picture of the whole project | `fallow coverage analyze --cloud --repo <owner/repo> --format json --quiet` | `coverage` (`kind: "cloud-context"`) | `get_cloud_runtime_context` |
+| Static findings and production data of one file | `fallow inspect --file <path> --cloud --format json --quiet` | `inspect` (`target: { type: "file", file }`, `cloud: true`) | none |
 
 `fallow inspect --file <path> --cloud` adds a `cloud` section to the inspect
 evidence: calls, errors, CPU time and never-run ranges per function of the
@@ -42,7 +42,7 @@ question covers the whole project.
 Two MCP servers give the cloud reads:
 
 - The local fallow MCP server (`fallow-mcp`) runs in the checkout. It gives
-  static analysis and the cloud tools together.
+  static analysis and the cloud reads together.
 - The hosted Fallow Cloud MCP server requires an existing connection.
   It needs no fallow install and no checkout. It also has six tools that the
   local server does not have.
@@ -54,15 +54,24 @@ Pick the server:
 - Use the hosted server when fallow is not installed, when no checkout is
   available, or when you need a hosted-only tool.
 - When both servers are connected, use the local server for the three shared
-  tools. Use the hosted server only for the hosted-only tools.
+  cloud reads. Use the hosted server only for the hosted-only tools.
 
-Three tools have the same names and arguments on both servers:
-`get_cloud_runtime_context`, `get_cloud_review_packet`, and
-`get_cloud_deployment_changes`. The hosted server has no checkout, so:
+Three cloud reads exist on both servers. The local server exposes them through
+the `coverage` tool with a `kind` value. The hosted server exposes each read as
+its own tool:
+
+| Cloud read | Local MCP (`coverage` `kind`) | Hosted MCP tool |
+|---|---|---|
+| Full runtime context | `cloud-context` | `get_cloud_runtime_context` |
+| Review packet | `cloud-review-packet` | `get_cloud_review_packet` |
+| Deployment changes | `cloud-deployment-changes` | `get_cloud_deployment_changes` |
+
+The arguments differ per server. Read the tool schema before the call. The
+hosted server has no checkout, so:
 
 - `get_cloud_deployment_changes` needs `sha`.
 - `get_cloud_review_packet` needs `files` or `functions`.
-- Local-only arguments, such as `root`, have no effect.
+- Local-only arguments, such as `root`, have no effect on the hosted server.
 
 The hosted-only tools:
 
@@ -82,10 +91,11 @@ has no `list_repos`: use the `owner/repo` of the Fallow Cloud project.
 or `awaiting_runtime`. This verdict is context, not proof that a change is
 safe.
 
-`get_cloud_runtime_context`, `get_cloud_review_packet`, `get_file_context`, and
-`get_branch_usage` need continuous runtime coverage on the organization.
-Without it, they give a tool error. Report the error, and claim no production
-facts.
+`get_cloud_runtime_context` (local `coverage` with `kind: "cloud-context"`),
+`get_cloud_review_packet` (local `coverage` with `kind: "cloud-review-packet"`),
+`get_file_context`, and `get_branch_usage` need continuous runtime coverage on
+the organization. Without it, they give a tool error. Report the error, and
+claim no production facts.
 
 Each signal has a state. Every signal can be `untracked`, which means that the
 beacon sent no data for it. `untracked` never means zero. An empty error list
@@ -112,7 +122,9 @@ fallow coverage review-packet --repo <owner/repo> --file src/billing/invoice.ts
 fallow coverage review-packet --repo <owner/repo> --function src/billing/invoice.ts:buildInvoice:42
 ```
 
-Over MCP, call `get_cloud_review_packet` with `repo` and `files[]` or
+Over local MCP, call `coverage` with `kind: "cloud-review-packet"`, `repo`, and
+optional `base`, `files[]`, or `functions[{file, name, line?}]`. Over hosted
+MCP, call `get_cloud_review_packet` with `repo` and `files[]` or
 `functions[{file, name, line?}]`.
 
 Read these fields on each entry of `functions[]`:
@@ -169,8 +181,10 @@ fallow coverage deployment-changes --repo <owner/repo> --sha <sha> --base <sha>
 fallow coverage deployment-changes --repo <owner/repo> --change stopped --limit 50
 ```
 
-Over MCP, call `get_cloud_deployment_changes` with `repo` and optional `sha`,
-`base`, `change`, `limit`, and `cursor`.
+Over local MCP, call `coverage` with `kind: "cloud-deployment-changes"`, `repo`,
+and optional `sha`, `base`, `change`, `limit`, and `cursor`. Over hosted MCP,
+call `get_cloud_deployment_changes` with `repo`, `sha`, and optional `base`,
+`change`, `limit`, and `cursor`.
 
 Each function gets one change kind: `stopped`, `new_not_called`, `heated_up`,
 `cooled_down`, `new_called`, or `unchanged`. Use `--cursor` to get the next
