@@ -332,6 +332,9 @@ jobs:
           npm install --global --ignore-scripts "fallow@$(node -p 'require("../source-lock.json").fallowVersion')"
           npm test
 
+      - name: Test cloud MCP docs against the pinned fallow release
+        run: FALLOW_BIN="$(command -v fallow)" node --test scripts/cloud-docs.test.mjs
+
       # The release attaches this bundle for people who install the app in Claude Desktop by hand.
       - name: Build and validate the Claude Desktop extension
         id: desktop
