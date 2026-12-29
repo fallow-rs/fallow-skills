@@ -9,7 +9,8 @@ const MARK_PATH =
 const mark = (fill: string): string =>
   `<svg x="1" y="1" width="18" height="18" viewBox="273.96 198.32 806.79 806.79"><g transform="translate(0,1254) scale(0.1,-0.1)" fill="${fill}"><path d="${MARK_PATH}"/></g></svg>`;
 
-const dataUri = (svg: string): string => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+const dataUri = (svg: string): string =>
+  `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
 
 /** Monochrome 20 x 20 sidebar icon. `currentColor` follows the host theme. */
 const SIDEBAR_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">${mark("currentColor")}</svg>`;
@@ -36,7 +37,7 @@ export const categoryThumbnail = (category: CategoryId): Icon => ({
   sizes: ["128x128"],
 });
 
-const QUICK_ACTION_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.33" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5v8.5a2.5 2.5 0 1 0 2.5 2.5V9.5a3 3 0 0 1 3-3h2M13.5 4l2.5 2.5-2.5 2.5"/></svg>`;
+const AUDIT_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.33" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5v8.5a2.5 2.5 0 1 0 2.5 2.5V9.5a3 3 0 0 1 3-3h2M13.5 4l2.5 2.5-2.5 2.5"/></svg>`;
 
-/** Branch glyph for the "Audit this branch" quick action. */
-export const AUDIT_ICON = icon(QUICK_ACTION_SVG);
+/** Branch glyph for the "Audit this branch" tool. */
+export const AUDIT_ICON = icon(AUDIT_ICON_SVG);

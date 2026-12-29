@@ -131,6 +131,17 @@ describe(
       );
     });
 
+    it("marks search_mentions as read-only and app-only", async () => {
+      const { tools } = await client.listTools();
+      const searchMentions = tools.find((tool) => tool.name === "search_mentions");
+      assert.ok(searchMentions !== undefined, "search_mentions is registered");
+      assert.deepEqual(
+        (searchMentions._meta?.["ui"] as { visibility?: string[] } | undefined)?.visibility,
+        ["app"],
+      );
+      assert.equal(searchMentions.annotations?.readOnlyHint, true);
+    });
+
     it("shows the picker when no project is known", async () => {
       const result = (await client.callTool({
         name: "fallow_dashboard",
@@ -198,12 +209,13 @@ describe(
           _meta: thread,
         })) as CallToolResult;
         const items = (
-          search.structuredContent as { items: Array<{ resourceUri?: string; title: string }> }
+          search.structuredContent as { items: Array<{ type: string; uri?: string; title?: string }> }
         ).items;
-        const item = items.find((candidate) => candidate.resourceUri?.includes("/finding/"));
-        assert.ok(item?.resourceUri !== undefined, JSON.stringify(items));
-        assert.match(item.title, /parsePrice/);
-        const resource = await client.readResource({ uri: item.resourceUri });
+        const item = items.find((candidate) => candidate.uri?.includes("/finding/"));
+        assert.equal(item?.type, "resource_link");
+        assert.ok(item?.uri !== undefined, JSON.stringify(items));
+        assert.match(item.title ?? "", /parsePrice/);
+        const resource = await client.readResource({ uri: item.uri });
         const text = (resource.contents[0] as { text: string }).text;
         assert.match(text, /fallow dead-code --trace src\/money\.ts:parsePrice/);
       },
@@ -374,6 +386,13 @@ describe(
         const summary = result.structuredContent as { status: string; categories: Record<string, number> };
         assert.equal(summary.status, "form_not_shown");
         assert.ok((summary.categories["dead-code"] ?? 0) > 0);
+        const stepTwo = (await declining.callTool({
+          name: "fallow_plan_cleanup",
+          arguments: { category: "dead-code" },
+          _meta: { "codex/sandbox-state-meta": { sandboxCwd: pathToFileURL(project).href } },
+        })) as CallToolResult;
+        const stepTwoSummary = stepTwo.structuredContent as { status: string };
+        assert.equal(stepTwoSummary.status, "form_not_shown");
       } finally {
         await declining.close();
       }

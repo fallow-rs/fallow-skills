@@ -1,11 +1,11 @@
 import { plural } from "../../../agent-view/src/plural.ts";
 import { ResourceTemplate } from "@modelcontextprotocol/server";
-import type { ReadResourceResult } from "@modelcontextprotocol/server";
+import type { McpServer, ReadResourceResult } from "@modelcontextprotocol/server";
 import { createMentions, type OpenAIMentionItem } from "@openai/mcp-extensions/server";
 import { CATEGORY_TITLES } from "../../../agent-view/src/categories.ts";
 import type { Finding, ProjectRef } from "../../../agent-view/src/contracts.ts";
 import type { Analysis } from "./analysis.ts";
-import { appFacing, clientRoot, type Extra, type ServerContext } from "./context.ts";
+import { appFacing, clientRoot, READ_ONLY, type Extra, type ServerContext } from "./context.ts";
 import { categoryThumbnail } from "./icons.ts";
 import { describeProject, resolveProject, sandboxFor } from "./project.ts";
 import { findingMarkdown, reportText } from "../../../agent-view/src/summary.ts";
@@ -53,10 +53,11 @@ const rank = (finding: Finding, terms: string[]): number | null => {
 };
 
 const findingItem = (project: ProjectRef, finding: Finding): OpenAIMentionItem => ({
-  type: "resource",
-  resourceUri: findingUri(project.root, finding.id),
+  type: "resource_link",
+  uri: findingUri(project.root, finding.id),
+  name: location(finding),
   title: finding.symbol === null ? finding.title : `${finding.title}: ${finding.symbol}`,
-  subtitle: location(finding),
+  description: location(finding),
   icons: [categoryThumbnail(finding.category)],
 });
 
@@ -81,10 +82,11 @@ const ruleItems = (
       if (first === undefined) return [];
       return [
         {
-          type: "resource",
-          resourceUri: ruleUri(project.root, first.rule),
+          type: "resource_link",
+          uri: ruleUri(project.root, first.rule),
+          name: first.rule,
           title: `All: ${first.title.toLowerCase()} (${group.length})`,
-          subtitle: `${CATEGORY_TITLES[first.category]} in ${project.name}`,
+          description: `${CATEGORY_TITLES[first.category]} in ${project.name}`,
           icons: [categoryThumbnail(first.category)],
         },
       ];
@@ -132,10 +134,37 @@ const markdown = (uri: URL, text: string): ReadResourceResult => ({
 const variable = (value: string | string[] | undefined): string =>
   decodeURIComponent(Array.isArray(value) ? (value[0] ?? "") : (value ?? ""));
 
+/** Ensures `search_mentions` stays app-only and read-only on hosts that honor tool metadata. */
+const mentionRegistrar = (server: McpServer): Pick<McpServer, "registerTool" | "server"> => {
+  const app = appFacing(server);
+  return {
+    server: app.server,
+    registerTool: ((name: string, config: Record<string, unknown>, callback: unknown) => {
+      const existingMeta = config["_meta"] as Record<string, unknown> | undefined;
+      const existingUi = existingMeta?.["ui"] as Record<string, unknown> | undefined;
+      return (
+        app.registerTool as unknown as (
+          name: string,
+          config: Record<string, unknown>,
+          callback: unknown,
+        ) => unknown
+      )(
+        name,
+        {
+          ...config,
+          annotations: { ...READ_ONLY, ...(config["annotations"] as Record<string, unknown> | undefined) },
+          _meta: { ...existingMeta, ui: { ...existingUi, visibility: ["app"] } },
+        },
+        callback,
+      );
+    }) as unknown as McpServer["registerTool"],
+  };
+};
+
 export const registerMentions = (context: ServerContext): void => {
   const { server } = context;
 
-  createMentions(appFacing(server)).setHandler(async ({ query }, extra) => {
+  createMentions(mentionRegistrar(server)).setHandler(async ({ query }, extra) => {
     const resolved = await resolveProject(
       context.store,
       extra.mcpReq._meta,

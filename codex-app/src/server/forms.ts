@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import {
-  createElicitInput,
+  createElicitInputLegacy,
   type OpenAIFormRequestParams,
   type OpenAIFormResult,
 } from "@openai/mcp-extensions/server";
@@ -43,7 +43,7 @@ const elicit = async (
   requestedSchema: Requested,
 ): Promise<FormOutcome> => {
   const started = Date.now();
-  const result = await createElicitInput(context.server)(
+  const result = await createElicitInputLegacy(context.server)(
     extra,
     { mode: "form", message, requestedSchema },
     { timeout: FORM_TIMEOUT_MS, resetTimeoutOnProgress: true },

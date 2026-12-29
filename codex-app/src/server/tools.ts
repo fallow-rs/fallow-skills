@@ -27,10 +27,13 @@ export const uiMeta = (
     resourceUri: context.uiUri,
     ...(options.visibility === undefined ? {} : { visibility: options.visibility }),
   },
-  "openai/ui": {
-    ...(options.entrypoints === undefined ? {} : { entrypoints: options.entrypoints }),
-    preferredModelDisplayMode: "inline",
-  } satisfies OpenAIUiToolMetadata,
+  ...(options.entrypoints === undefined
+    ? {}
+    : {
+        "openai/ui": {
+          entrypoints: options.entrypoints,
+        } satisfies OpenAIUiToolMetadata,
+      }),
   "openai/iconStyle": "monochrome",
 });
 
@@ -272,16 +275,7 @@ export const registerTools = (context: ServerContext): void => {
       annotations: READ_ONLY,
       _meta: uiMeta(context, {
         visibility: ["app"],
-        entrypoints: [
-          {
-            type: "global",
-            quickAction: {
-              title: "Audit this branch",
-              icons: [AUDIT_ICON],
-              target: { type: "tool", name: "fallow_app_audit", arguments: {} },
-            },
-          },
-        ],
+        entrypoints: [{ type: "global" }],
       }),
     },
     async ({ root, route }, extra) =>

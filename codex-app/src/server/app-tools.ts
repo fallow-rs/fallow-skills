@@ -129,16 +129,15 @@ export const registerAppTools = (context: ServerContext): void => {
     "fallow_app_audit",
     {
       title: "Audit branch",
-      // Without a root (the sidebar quick action), the project of the thread or the last project is used.
       inputSchema: z.object({
-        root: z.string().optional(),
+        root: z.string(),
         base: z.string().regex(new RegExp(BASE_REF_PATTERN)).optional(),
       }),
       annotations: READ_ONLY,
       _meta: uiMeta(context, { visibility: ["app"] }),
     },
     async ({ root, base }, extra) =>
-      root === undefined || (await isKnownRoot(context, root))
+      (await isKnownRoot(context, root))
         ? openAudit(context, extra, { root, base })
         : pickerResult(context, "Choose the project again to audit it.", "audit"),
   );
