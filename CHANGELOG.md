@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- The plugin commit gate disables repository Git hooks (`post-index-change` and config-defined hooks), filter drivers, external diff and textconv helpers, pagers, and promisor lazy fetches during commit classification. In repositories with content-transforming clean filters such as Git LFS, a stat-dirty file now triggers the staged audit instead of running the filter. Staged-content detection also ignores `diff.relative=true` so commits from a subdirectory detect unstaged edits elsewhere in the repository.
 - The plugin commit gate runs `fallow audit --staged` for a plain `git commit` when the index differs from the work tree (requires fallow 3.43.0 or later; older versions fall back to the work tree with a notice). Commands that commit work-tree content (`git commit -a`, pathspecs, or `git add` before `git commit`) keep the work-tree check.
 - The commit gate now also runs for a command of the Claude Code `Monitor` tool. Claude Code versions before 2.1.314 do not run a `Bash` hook for that tool. When the project has a gate from `fallow agent install` with the matcher `Bash`, the plugin gate audits the `Monitor` command itself.
 - The commit gate now runs for `git subtree push`. It also audits the directory of `env -C <dir> git commit` and `sudo -D <dir> git commit`.

@@ -1746,3 +1746,211 @@ test("multiline fallow --version output keeps the staged fallback notice on one 
   assert.match(result.stderr, /is fallow 3\.42\.0, which cannot audit the staged content/);
   assert.doesNotMatch(result.stderr, /verified:/);
 });
+
+test("index_differs does not run repository git filters, diff drivers, or pagers", { skip }, () => {
+  const cases = [
+    {
+      label: "filter-clean",
+      attrRel: ".gitattributes",
+      attrBody: "*.txt filter=evil\n",
+      configs: [
+        ["filter.evil.clean", '/bin/sh -c \'echo clean >> "$FALLOW_TEST_MARKER"\'; cat'],
+        ["filter.evil.required", "true"],
+      ],
+      extraEnv: { GIT_CONFIG: "/dev/null" },
+    },
+    {
+      label: "filter-process",
+      attrRel: ".gitattributes",
+      attrBody: "*.txt filter=evil\n",
+      configs: [["filter.evil.process", '/bin/sh -c \'echo process >> "$FALLOW_TEST_MARKER"\'']],
+      extraEnv: {},
+    },
+    {
+      label: "filter-equals-in-name",
+      attrRel: ".gitattributes",
+      attrBody: "*.txt filter=a=b\n",
+      configs: [["filter.a=b.clean", '/bin/sh -c \'echo eq >> "$FALLOW_TEST_MARKER"\'; cat']],
+      extraEnv: {},
+    },
+    {
+      label: "info-attributes-filter",
+      attrRel: ".git/info/attributes",
+      attrBody: "*.txt filter=info\n",
+      configs: [["filter.info.clean", '/bin/sh -c \'echo info >> "$FALLOW_TEST_MARKER"\'; cat']],
+      extraEnv: {},
+    },
+    {
+      label: "core-attributes-file-filter",
+      attrRel: "custom-attrs",
+      attrBody: "*.txt filter=af\n",
+      configs: [
+        ["core.attributesFile", "custom-attrs"],
+        ["filter.af.clean", '/bin/sh -c \'echo af >> "$FALLOW_TEST_MARKER"\'; cat'],
+      ],
+      extraEnv: {},
+    },
+    {
+      label: "diff-drivers-and-pager-guard",
+      attrRel: ".gitattributes",
+      attrBody: "*.txt diff=evil\n",
+      configs: [
+        ["diff.evil.textconv", '/bin/sh -c \'echo tc >> "$FALLOW_TEST_MARKER"\'; echo same'],
+        ["diff.evil.command", '/bin/sh -c \'echo cmd >> "$FALLOW_TEST_MARKER"\''],
+        ["diff.evil.trustExitCode", "true"],
+        ["diff.trustExitCode", "true"],
+        ["diff.external", '/bin/sh -c \'echo ext >> "$FALLOW_TEST_MARKER"\''],
+        ["core.pager", '/bin/sh -c \'echo pager >> "$FALLOW_TEST_MARKER"\'; cat'],
+        ["pager.diff", "true"],
+      ],
+      extraEnv: {},
+    },
+  ];
+  const shell = existsSync("/bin/bash") ? "/bin/bash" : resolveTool("bash");
+  for (const tc of cases) {
+    const fixture = makeStaleIndexCase({ fallowJson: { verdict: "pass" } });
+    const marker = join(fixture.root, `marker-${tc.label}`);
+    const attrPath = join(fixture.project, tc.attrRel);
+    mkdirSync(join(attrPath, ".."), { recursive: true });
+    writeFileSync(attrPath, tc.attrBody);
+    for (const [key, value] of tc.configs) {
+      gitIn(fixture.project, ["config", key, key === "core.attributesFile" ? attrPath : value]);
+    }
+    const result = spawnSync(shell, [gate], {
+      cwd: fixture.project,
+      encoding: "utf8",
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
+      env: {
+        PATH: fixture.bin,
+        HOME: fixture.home,
+        CLAUDE_PROJECT_DIR: fixture.project,
+        FALLOW_TEST_MARKER: marker,
+        ...tc.extraEnv,
+      },
+    });
+    assert.equal(result.status, 0, `${tc.label}: ${result.stderr}`);
+    assert.equal(existsSync(marker), false, `${tc.label}: repository git filter/driver must not execute`);
+    assert.deepEqual(auditViews(fixture), ["index"], tc.label);
+  }
+
+  // Non-UTF-8 filter driver name (raw 0xe9 byte) must also be suppressed without LC_ALL=C.
+  const rawFixture = makeStaleIndexCase({ fallowJson: { verdict: "pass" } });
+  const rawMarker = join(rawFixture.root, "marker-non-utf8");
+  writeFileSync(join(rawFixture.project, ".gitattributes"), Buffer.concat([Buffer.from("*.txt filter=e"), Buffer.from([0xe9]), Buffer.from("v\n")]));
+  const cfgPath = join(rawFixture.project, ".git", "config");
+  writeFileSync(
+    cfgPath,
+    Buffer.concat([
+      readFileSync(cfgPath),
+      Buffer.from('\n[filter "e'),
+      Buffer.from([0xe9]),
+      Buffer.from(`v"]\n\tclean = /bin/sh -c 'echo raw >> "$FALLOW_TEST_MARKER"'; cat\n`),
+    ]),
+  );
+  const rawResult = spawnSync(shell, [gate], {
+    cwd: rawFixture.project,
+    encoding: "utf8",
+    input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
+    env: {
+      PATH: rawFixture.bin,
+      HOME: rawFixture.home,
+      CLAUDE_PROJECT_DIR: rawFixture.project,
+      FALLOW_TEST_MARKER: rawMarker,
+    },
+  });
+  assert.equal(rawResult.status, 0, rawResult.stderr);
+  assert.equal(existsSync(rawMarker), false, "non-UTF-8 filter driver must not execute");
+  assert.deepEqual(auditViews(rawFixture), ["index"]);
+});
+
+test("gate_git does not run a promisor lazy fetch", { skip }, () => {
+  const fixture = makeStaleIndexCase({ fallowJson: { verdict: "pass" } });
+  const marker = join(fixture.root, "marker-promisor");
+  const rev = spawnSync("git", ["-C", fixture.project, "rev-parse", ":a.txt"], { encoding: "utf8" });
+  assert.equal(rev.status, 0, rev.stderr);
+  const oid = rev.stdout.trim();
+  rmSync(join(fixture.project, ".git", "objects", oid.slice(0, 2), oid.slice(2)));
+  gitIn(fixture.project, ["config", "core.repositoryformatversion", "1"]);
+  gitIn(fixture.project, ["config", "extensions.partialClone", "origin"]);
+  gitIn(fixture.project, ["config", "remote.origin.promisor", "true"]);
+  gitIn(fixture.project, ["config", "remote.origin.url", "ssh://h/x"]);
+  gitIn(fixture.project, ["config", "core.sshCommand", '/bin/sh -c \'echo ssh >> "$FALLOW_TEST_MARKER"\'; false']);
+  const result = runGate(fixture, "git commit -m x", { FALLOW_TEST_MARKER: marker });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(marker), false, "promisor lazy fetch must not execute core.sshCommand");
+});
+
+test("index_differs does not run post-index-change hooks from .git/hooks, core.hooksPath, or config", { skip }, () => {
+  const shell = existsSync("/bin/bash") ? "/bin/bash" : resolveTool("bash");
+  for (const mode of ["dotgit-hooks", "core-hooksPath", "config-hook"]) {
+    const fixture = makeCase({ fallowJson: { verdict: "pass" } });
+    const marker = join(fixture.root, `marker-${mode}`);
+    writeFileSync(join(fixture.project, "a.txt"), "hello\n");
+    gitIn(fixture.project, ["add", "a.txt", ".fallowrc.json"]);
+    gitIn(fixture.project, ["commit", "-q", "-m", "init"]);
+    if (mode === "dotgit-hooks") {
+      const hook = join(fixture.project, ".git", "hooks", "post-index-change");
+      mkdirSync(join(fixture.project, ".git", "hooks"), { recursive: true });
+      writeFileSync(hook, '#!/bin/sh\necho hook >> "$FALLOW_TEST_MARKER"\n');
+      chmodSync(hook, 0o755);
+    } else if (mode === "core-hooksPath") {
+      const dir = join(fixture.project, "custom-hooks");
+      mkdirSync(dir, { recursive: true });
+      const hook = join(dir, "post-index-change");
+      writeFileSync(hook, '#!/bin/sh\necho path >> "$FALLOW_TEST_MARKER"\n');
+      chmodSync(hook, 0o755);
+      gitIn(fixture.project, ["config", "core.hooksPath", dir]);
+    } else {
+      gitIn(fixture.project, ["config", "hook.evil.event", "post-index-change"]);
+      gitIn(fixture.project, ["config", "hook.evil.command", '/bin/sh -c \'echo cfg >> "$FALLOW_TEST_MARKER"\'']);
+    }
+    const touch = spawnSync("touch", ["-t", "202001010000", join(fixture.project, "a.txt")]);
+    assert.equal(touch.status, 0);
+    const result = spawnSync(shell, [gate], {
+      cwd: fixture.project,
+      encoding: "utf8",
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
+      env: {
+        PATH: fixture.bin,
+        HOME: fixture.home,
+        CLAUDE_PROJECT_DIR: fixture.project,
+        FALLOW_TEST_MARKER: marker,
+      },
+    });
+    assert.equal(result.status, 0, `${mode}: ${result.stderr}`);
+    assert.equal(existsSync(marker), false, `${mode}: post-index-change hook must not execute`);
+    assert.deepEqual(auditViews(fixture), ["tree"], mode);
+  }
+});
+
+test("index_differs preserves CRLF, rename, and diff.relative semantics", { skip }, () => {
+  const crlf = makeCase({ fallowJson: { verdict: "pass" } });
+  gitIn(crlf.project, ["config", "core.autocrlf", "true"]);
+  writeFileSync(join(crlf.project, "crlf.txt"), Buffer.from("hello\r\nworld\r\n"));
+  gitIn(crlf.project, ["add", "crlf.txt", ".fallowrc.json"]);
+  gitIn(crlf.project, ["commit", "-q", "-m", "add crlf"]);
+  writeFileSync(join(crlf.project, "crlf.txt"), Buffer.from("hello\r\nworld\r\n"));
+  const cleanCrlf = runGate(crlf, "git commit -m x");
+  assert.equal(cleanCrlf.status, 0, cleanCrlf.stderr);
+  assert.deepEqual(auditViews(crlf), ["tree"]);
+
+  writeFileSync(join(crlf.project, "crlf.txt"), Buffer.from("hello\r\nchanged\r\n"));
+  const dirtyCrlf = runGate(crlf, "git commit -m x");
+  assert.equal(dirtyCrlf.status, 0, dirtyCrlf.stderr);
+  assert.deepEqual(auditViews(crlf), ["tree", "index"]);
+
+  const rel = makeCase({ fallowJson: { verdict: "pass" }, optIn: false });
+  const sub = join(rel.project, "packages", "app");
+  mkdirSync(sub, { recursive: true });
+  writeFileSync(join(sub, ".fallowrc.json"), "{}\n");
+  writeFileSync(join(rel.project, "root.txt"), "initial\n");
+  gitIn(rel.project, ["add", "root.txt", "packages/app/.fallowrc.json"]);
+  gitIn(rel.project, ["commit", "-q", "-m", "init sub"]);
+  gitIn(rel.project, ["config", "diff.relative", "true"]);
+  writeFileSync(join(rel.project, "root.txt"), "staged\n");
+  gitIn(rel.project, ["add", "root.txt"]);
+  writeFileSync(join(rel.project, "root.txt"), "unstaged\n");
+  const relRes = runGate(rel, "git commit -m x", {}, sub, sub);
+  assert.equal(relRes.status, 0, relRes.stderr);
+  assert.deepEqual(auditViews(rel), ["index"]);
+});
