@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repository": "https://github.com/fallow-rs/fallow",
-  "commit": "05038091e3decce8245405883b257e418da82b47",
+  "commit": "e8815d5ef411141ade3f774b40fecdb4772556cd",
   "fallowVersion": "4.1.0",
   "skills": [
     {
