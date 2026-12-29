@@ -119,7 +119,7 @@ Omitting `command` runs the single-pass combined gate. Set `command: audit` on p
 
 ### GitHub Actions: Security Delta Gate
 
-Fail a PR only when it introduces new security candidates (or makes existing ones newly reachable). Gated failures exit with code 8; the `findings` output counts only matching gate candidates. PR comment and review renderers skip security envelopes.
+Fail a PR only when it introduces new security candidates (or makes existing ones newly reachable). Gated failures exit with code 8; the `findings` output counts only matching gate candidates. Set `comment: true` for a sticky PR comment (marker `fallow-security`). Review comments and check runs skip security.
 
 ```yaml
 - uses: fallow-rs/fallow@v4
@@ -881,7 +881,7 @@ Detail for the short workflows in `SKILL.md`.
 fallow dead-code --only-rules constant-parameter --production --format json --quiet
 ```
 
-The opt-in rule reports a function parameter that each visible call passes the same value (`identical-argument`), or an optional parameter that no call passes (`never-passed`). The same value is the same literal, or the same `const` with a literal initializer or enum member (`value.kind` is `binding`). A finding with `option_key` is about one key of an object-pattern parameter, such as `retries` in `{ retries = 3 }`. It reports only when it sees each caller, and it never reports a function that a test file declares. Start with findings where `condition_reads` is above 0: a condition tests the constant, so a branch cannot run. Read the `inspected_call_sites` and the intent before a change. Keep a deliberate option, a test seam, or a parameter that matches a sibling API. `--production` drops test callers. With `--type-aware`, the rule also reports `unused-default` (each call passes a value whose type excludes `undefined`, so the default never applies) and reads the methods of exported classes (`function_name` is `Class.method`). These findings carry `evidence: "type-aware"`: a type does not prove a run-time value, so check that no `any` value or cast reaches the parameter. There is no auto-fix.
+The opt-in rule reports a parameter passed the same value on every visible call (`identical-argument`), an optional parameter never passed (`never-passed`), or a defaulted identifier parameter (not an option key) passed a defined literal or object literal on every call (`unused-default`). The same value is the same literal, or the same `const` with a literal initializer or enum member (`value.kind` is `binding`). `option_key` names one key of an object-pattern parameter, such as `retries` in `{ retries = 3 }`. It reports only when it sees each caller, and never reports a function declared in a test file. Start with findings where `condition_reads` > 0: a condition tests the constant, so a branch cannot run. Read `inspected_call_sites` and intent before changing code. Keep a deliberate option, a test seam, or a sibling-API parameter. `--production` drops test callers. `--type-aware` adds `unused-default` for non-literal arguments excluding `undefined` and exported class methods (`Class.method`), with `evidence: "type-aware"` (a type does not prove a run-time value: check for `any` or casts). There is no auto-fix.
 
 ### Feature flag retirement
 
