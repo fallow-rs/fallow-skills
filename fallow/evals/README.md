@@ -41,9 +41,10 @@ The scaffold script copies it into the run workspace and makes a first commit.
 
 Run the commands from the `fallow/` plugin directory.
 
-Activation cases use read-only tools only. `route-audit-pr` builds a git
-repository with a feature branch through its scaffold script, so pass
-`--scaffold`. A small trial:
+Activation cases use read-only tools only. Some cases build a project through a
+scaffold script, so pass `--scaffold`. Without it, `setup-trigger-ci-gate` and
+`setup-trigger-replace-knip` start in an empty directory, and Claude can stop
+before it selects a skill. A small trial:
 
 ```bash
 claude plugin eval . --tag trigger --runs 1 --scaffold --no-publish
