@@ -69,7 +69,6 @@ const registerSettings = (context: ServerContext): void => {
           {
             kind: "tool",
             tool: "fallow_dashboard",
-            title: "Open Fallow",
             description: "Open the dashboard.",
           },
         ],
@@ -83,7 +82,6 @@ const registerSettings = (context: ServerContext): void => {
           {
             kind: "tool",
             tool: "fallow_check_install",
-            title: "Check installation",
             description: "Show the fallow version that the plugin uses.",
           },
         ],
