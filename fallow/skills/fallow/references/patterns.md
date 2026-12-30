@@ -113,7 +113,7 @@ For pull requests, use `npx fallow@4.1.0 audit --base ${{ github.event.pull_requ
     findings-gate: true
 ```
 
-Omitting `command` runs the single-pass combined gate. Set `command: audit` on pull-request workflows to gate only introduced findings in changed files.
+Omitting `command` runs the single-pass combined gate. Set `command: audit` on pull-request workflows to gate only the findings that the pull request introduces.
 
 ### GitHub Actions: Security Delta Gate
 
