@@ -230,7 +230,7 @@ const sendCleanupPlan = async (
 };
 
 const useDashboard = ({ host, report, route, onView }: DashboardProps): DashboardState => {
-  const initial = useMemo(() => parseRoute(route ?? host.deepLink), [route]);
+  const initial = useMemo(() => parseRoute(route ?? host.deepLink?.url ?? null), [route]);
   const [tab, setTab] = useState<Tab>(initial.tab);
   const [category, setCategory] = useState<CategoryId | null>(initial.category);
   const [level, setLevel] = useState<"all" | Level>("all");
@@ -243,8 +243,8 @@ const useDashboard = ({ host, report, route, onView }: DashboardProps): Dashboar
   const inline = host.displayMode === "inline";
 
   useEffect(() => {
-    const next = parseRoute(host.deepLink);
     if (host.deepLink === null) return;
+    const next = parseRoute(host.deepLink.url);
     setTab(next.tab);
     setCategory(next.category);
     setQuery(next.query);

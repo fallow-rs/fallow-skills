@@ -10,6 +10,15 @@ export interface Route {
   findingId: string | null;
 }
 
+/** A malformed escape, such as `%` in a typed link, stays as it is. */
+const decoded = (segment: string): string => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
 /** Reads a deep link such as `/findings?category=dead-code&q=money` or `/finding/<id>`. */
 export const parseRoute = (url: string | null): Route => {
   const fallback: Route = { tab: "overview", category: null, query: "", findingId: null };
@@ -26,7 +35,7 @@ export const parseRoute = (url: string | null): Route => {
     ? (category as CategoryId)
     : null;
   if (segments[0] === "finding" && segments[1] !== undefined) {
-    return { ...fallback, tab: "findings", findingId: decodeURIComponent(segments[1]) };
+    return { ...fallback, tab: "findings", findingId: decoded(segments[1]) };
   }
   if (segments[0] === "findings") {
     return {

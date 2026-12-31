@@ -170,7 +170,7 @@ export const registerMentions = (context: ServerContext): void => {
       extra.mcpReq._meta,
       undefined,
       undefined,
-      () => clientRoot(context),
+      () => clientRoot(context, extra),
     );
     if (resolved === null) return { items: [] };
     const findings = await projectFindings(context, resolved.project, extra, MENTION_WAIT_MS);

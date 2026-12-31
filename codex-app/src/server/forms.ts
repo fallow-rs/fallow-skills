@@ -1,16 +1,19 @@
 import { pathToFileURL } from "node:url";
-import type { CallToolResult } from "@modelcontextprotocol/server";
+import { isInputRequiredResult, type CallToolResult, type InputRequiredResult } from "@modelcontextprotocol/server";
 import {
   createElicitInputLegacy,
+  requestFormInput,
   type OpenAIFormRequestParams,
   type OpenAIFormResult,
 } from "@openai/mcp-extensions/server";
 import { z } from "zod";
 import { CATEGORY_ORDER, CATEGORY_TITLES } from "../../../agent-view/src/categories.ts";
 import type { CategoryId, Finding, ProjectRef } from "../../../agent-view/src/contracts.ts";
-import { appFacing, clientRoot, problemResult, READ_ONLY, type Extra, type ServerContext } from "./context.ts";
+import { appFacing, clientCapabilities, clientRoot, problemResult, READ_ONLY, usesRounds, type Extra, type ServerContext } from "./context.ts";
+import { formStates, type FormState } from "./form-state.ts";
+import type { Analysis } from "./analysis.ts";
 import { categoryThumbnail } from "./icons.ts";
-import { resolveProject, sandboxFor, sandboxFromMeta, toLocalPath } from "./project.ts";
+import { describeProject, resolveProject, sandboxFor, sandboxFromMeta, toLocalPath } from "./project.ts";
 import { findingUri } from "./uris.ts";
 import type { OpenTarget } from "../shared/contracts.ts";
 import { openAudit, openDashboard, openImpact, pickerResult, rootPolicy, uiMeta } from "./tools.ts";
@@ -21,11 +24,11 @@ const DEFAULT_SELECTED = 8;
 
 type Requested = OpenAIFormRequestParams["requestedSchema"];
 
-const supportsForms = (context: ServerContext): boolean => {
-  const capabilities = context.server.server.getClientCapabilities() as
-    | { extensions?: Record<string, unknown> }
-    | undefined;
-  return capabilities?.extensions?.["openai/elicitation"] !== undefined;
+const supportsForms = (context: ServerContext, extra: Extra): boolean => {
+  const capabilities = clientCapabilities(context, extra);
+  const extended = capabilities?.extensions?.["openai/elicitation"] !== undefined;
+  // With rounds, the extended form travels in a standard form request, so the client needs both.
+  return extended && (!usesRounds(context) || capabilities?.elicitation?.form !== undefined);
 };
 
 /**
@@ -36,11 +39,59 @@ const FORM_NOT_SHOWN_MS = 1000;
 
 type FormOutcome = { result: OpenAIFormResult; notShown: boolean };
 
-const elicit = async (
-  context: ServerContext,
-  extra: Extra,
-  message: string,
-  requestedSchema: Requested,
+/** `ask` ends the call: the client shows the form and calls the tool again with the answer. */
+type FormStep = { kind: "answered"; outcome: FormOutcome } | { kind: "ask"; result: InputRequiredResult };
+
+/** One request of a tool that shows forms. `state` is set when the request answers an earlier form. */
+interface FormCall {
+  context: ServerContext;
+  extra: Extra;
+  tool: string;
+  receivedAt: number;
+  state: FormState | null;
+}
+
+const formCall = (context: ServerContext, extra: Extra, tool: string): FormCall => {
+  const state = extra.mcpReq.requestState<FormState>();
+  return {
+    context,
+    extra,
+    tool,
+    receivedAt: Date.now(),
+    state: state?.tool === tool ? state : null,
+  };
+};
+
+interface Form {
+  /** Names the answer in the next request. Each form of one tool needs its own key. */
+  key: string;
+  message: string;
+  requestedSchema: Requested;
+  cleanup: FormState["cleanup"];
+}
+
+const elicit = async (call: FormCall, form: Form): Promise<FormStep> =>
+  usesRounds(call.context)
+    ? elicitInRounds(call, form)
+    : { kind: "answered", outcome: await elicitDuringCall(call, form) };
+
+const elicitInRounds = async (
+  { extra, tool, receivedAt, state }: FormCall,
+  { key, message, requestedSchema, cleanup }: Form,
+): Promise<FormStep> => {
+  const requestState = await formStates.mint({ tool, askedAt: Date.now(), cleanup });
+  const result = requestFormInput(extra, { key, message, requestedSchema, requestState });
+  if (isInputRequiredResult(result)) return { kind: "ask", result };
+  const elapsed = state === null ? Number.POSITIVE_INFINITY : receivedAt - state.askedAt;
+  return {
+    kind: "answered",
+    outcome: { result, notShown: result.action !== "accept" && elapsed < FORM_NOT_SHOWN_MS },
+  };
+};
+
+const elicitDuringCall = async (
+  { context, extra }: FormCall,
+  { message, requestedSchema }: Form,
 ): Promise<FormOutcome> => {
   const started = Date.now();
   const result = await createElicitInputLegacy(context.server)(
@@ -209,11 +260,17 @@ const APPROACH_INSTRUCTIONS: Record<string, string> = {
     "Check each selected finding with its `verify` command. Report which are real and which are false positives. For a false positive, propose a config change (entry, ignoreDependencies, ignoreExports) instead of an inline suppression.",
 };
 
-type CleanupPreparation =
-  | { ok: true; project: ProjectRef; byCategory: Map<CategoryId, Finding[]> }
-  | { ok: false; result: CallToolResult };
+interface Cleanup {
+  project: ProjectRef;
+  byCategory: Map<CategoryId, Finding[]>;
+  analyzedAt: string;
+}
 
-type CategorySelection = { ok: true; focus: CategoryId } | { ok: false; result: CallToolResult };
+type CleanupPreparation = ({ ok: true } & Cleanup) | { ok: false; result: CallToolResult };
+
+type CategorySelection =
+  | { ok: true; focus: CategoryId }
+  | { ok: false; result: CallToolResult | InputRequiredResult };
 
 const groupFindings = (findings: Finding[]): Map<CategoryId, Finding[]> => {
   const byCategory = new Map<CategoryId, Finding[]>();
@@ -224,7 +281,7 @@ const groupFindings = (findings: Finding[]): Map<CategoryId, Finding[]> => {
 };
 
 const cleanupAvailability = (
-  context: ServerContext,
+  { context, extra }: FormCall,
   project: ProjectRef,
   byCategory: Map<CategoryId, Finding[]>,
 ): CallToolResult | null => {
@@ -236,7 +293,7 @@ const cleanupAvailability = (
       structuredContent: { project, findings: [] },
     };
   }
-  if (supportsForms(context)) return null;
+  if (supportsForms(context, extra)) return null;
   return {
     content: [
       {
@@ -254,67 +311,79 @@ const cleanupAvailability = (
   };
 };
 
-const prepareCleanup = async (
-  context: ServerContext,
+const cleanupProject = async (
+  { context, extra, state }: FormCall,
   visibility: Array<"model" | "app">,
   path: string | undefined,
-  extra: Extra,
-): Promise<CleanupPreparation> => {
+): Promise<ProjectRef | null> => {
+  // An answer belongs to the project of its form, also when the thread moved to another one.
+  if (state?.cleanup != null) return describeProject(state.cleanup.root);
   const resolved = await resolveProject(
     context.store,
     extra.mcpReq._meta,
     path,
     // A folder argument counts only from the model, and only with a Codex sandbox.
     rootPolicy(context, visibility.includes("model") && sandboxFromMeta(extra.mcpReq._meta) !== null),
-    () => clientRoot(context),
+    () => clientRoot(context, extra),
   );
-  if (resolved === null) {
+  return resolved?.project ?? null;
+};
+
+/** The report that the open form shows, at any age, so the answer matches the options. */
+const shownAnalysis = ({ context, state }: FormCall): Analysis | null => {
+  if (state?.cleanup == null) return null;
+  const latest = context.analyzer.latest(state.cleanup.root);
+  if (latest?.report.analyzedAt !== state.cleanup.analyzedAt) return null;
+  return { ok: true, report: latest.report, findings: latest.findings };
+};
+
+const prepareCleanup = async (
+  call: FormCall,
+  visibility: Array<"model" | "app">,
+  path: string | undefined,
+): Promise<CleanupPreparation> => {
+  const { context, extra } = call;
+  const project = await cleanupProject(call, visibility, path);
+  if (project === null) {
     return {
       ok: false,
       result: await pickerResult(context, "Fallow does not know which project to clean up yet."),
     };
   }
-  const { project } = resolved;
-  const settings = await context.store.settings();
-  const analysis = await context.analyzer.analyze({
-    project,
-    settings,
-    sandbox: sandboxFor(extra.mcpReq._meta),
-  });
+  const analysis =
+    shownAnalysis(call) ??
+    (await context.analyzer.analyze({
+      project,
+      settings: await context.store.settings(),
+      sandbox: sandboxFor(extra.mcpReq._meta),
+    }));
   if (!analysis.ok) return { ok: false, result: problemResult(analysis.problem, project) };
   const byCategory = groupFindings(analysis.findings);
-  const unavailable = cleanupAvailability(context, project, byCategory);
-  return cleanupPreparation(project, byCategory, unavailable);
-};
-
-const cleanupPreparation = (
-  project: ProjectRef,
-  byCategory: Map<CategoryId, Finding[]>,
-  unavailable: CallToolResult | null,
-): CleanupPreparation => {
+  const unavailable = cleanupAvailability(call, project, byCategory);
   return unavailable === null
-    ? { ok: true, project, byCategory }
+    ? { ok: true, project, byCategory, analyzedAt: analysis.report.analyzedAt }
     : { ok: false, result: unavailable };
 };
 
 const chooseCategory = async (
-  context: ServerContext,
-  extra: Extra,
-  project: ProjectRef,
-  byCategory: Map<CategoryId, Finding[]>,
+  call: FormCall,
+  { project, byCategory, analyzedAt }: Cleanup,
   category: CategoryId | undefined,
 ): Promise<CategorySelection> => {
-  if (category !== undefined) return { ok: true, focus: category };
-  const outcome = await elicit(
-    context,
-    extra,
-    `What should Codex clean up first in ${project.name}?`,
-    categoryForm(byCategory),
-  );
-  if (outcome.result.action !== "accept") {
-    return { ok: false, result: declined(outcome, project, byCategory) };
+  const known = category ?? call.state?.cleanup?.focus ?? null;
+  if (known !== null) return { ok: true, focus: known };
+  const step = await elicit(call, {
+    key: "category",
+    message: `What should Codex clean up first in ${project.name}?`,
+    requestedSchema: categoryForm(byCategory),
+    cleanup: { root: project.root, analyzedAt, focus: null },
+  });
+  if (step.kind === "ask") return { ok: false, result: step.result };
+  const { result } = step.outcome;
+  if (result.action !== "accept") {
+    return { ok: false, result: declined(step.outcome, project, byCategory) };
   }
-  return { ok: true, focus: String(outcome.result.content["focus"]) as CategoryId };
+  return { ok: true, focus: String(result.content["focus"]) as CategoryId };
 };
 
 const selectedFindings = (
@@ -359,12 +428,10 @@ const selectionResult = (
 };
 
 const chooseFindings = async (
-  context: ServerContext,
-  extra: Extra,
-  project: ProjectRef,
-  byCategory: Map<CategoryId, Finding[]>,
+  call: FormCall,
+  { project, byCategory, analyzedAt }: Cleanup,
   focus: CategoryId,
-): Promise<CallToolResult> => {
+): Promise<CallToolResult | InputRequiredResult> => {
   const candidates = byCategory.get(focus) ?? [];
   if (candidates.length === 0) {
     return {
@@ -377,14 +444,16 @@ const chooseFindings = async (
       structuredContent: { project, category: focus, findings: [] },
     };
   }
-  const outcome = await elicit(
-    context,
-    extra,
-    `Choose the ${CATEGORY_TITLES[focus].toLowerCase()} findings to clean up. Open a finding to see its code.`,
-    findingsForm(project, candidates),
-  );
-  if (outcome.result.action !== "accept") return declined(outcome, project, byCategory);
-  return selectionResult(project, focus, candidates, outcome.result);
+  const step = await elicit(call, {
+    key: "findings",
+    message: `Choose the ${CATEGORY_TITLES[focus].toLowerCase()} findings to clean up. Open a finding to see its code.`,
+    requestedSchema: findingsForm(project, candidates),
+    cleanup: { root: project.root, analyzedAt, focus },
+  });
+  if (step.kind === "ask") return step.result;
+  const { result } = step.outcome;
+  if (result.action !== "accept") return declined(step.outcome, project, byCategory);
+  return selectionResult(project, focus, candidates, result);
 };
 
 const OPENERS: Record<
@@ -437,13 +506,13 @@ export const registerForms = (context: ServerContext): void => {
         annotations: READ_ONLY,
         _meta: { ui: { visibility } },
       },
-      async ({ path, category }, extra: Extra): Promise<CallToolResult> => {
-        const prepared = await prepareCleanup(context, visibility, path, extra);
+      async ({ path, category }, extra: Extra): Promise<CallToolResult | InputRequiredResult> => {
+        const call = formCall(context, extra, name);
+        const prepared = await prepareCleanup(call, visibility, path);
         if (!prepared.ok) return prepared.result;
-        const { project, byCategory } = prepared;
-        const focused = await chooseCategory(context, extra, project, byCategory, category);
+        const focused = await chooseCategory(call, prepared, category);
         if (!focused.ok) return focused.result;
-        return chooseFindings(context, extra, project, byCategory, focused.focus);
+        return chooseFindings(call, prepared, focused.focus);
       },
     );
   };
@@ -460,7 +529,7 @@ export const registerForms = (context: ServerContext): void => {
       _meta: uiMeta(context, { visibility: ["app"] }),
     },
     async ({ open }, extra) => {
-      if (!supportsForms(context))
+      if (!supportsForms(context, extra))
         return pickerResult(context, "Pick a recent project, or open a folder in a Codex thread.", open);
       const recents = await context.store.recents();
       const options = recents.map((recent) => ({
@@ -469,11 +538,11 @@ export const registerForms = (context: ServerContext): void => {
         title: recent.grade === null ? recent.name : `${recent.name} (grade ${recent.grade})`,
         description: recent.root,
       }));
-      const outcome = await elicit(
-        context,
-        extra,
-        "Choose a JavaScript or TypeScript project for Fallow.",
-        {
+      const step = await elicit(formCall(context, extra, "fallow_app_choose_project"), {
+        key: "project",
+        message: "Choose a JavaScript or TypeScript project for Fallow.",
+        cleanup: null,
+        requestedSchema: {
           type: "object",
           required: ["project"],
           properties: {
@@ -486,7 +555,9 @@ export const registerForms = (context: ServerContext): void => {
             },
           },
         } as Requested,
-      );
+      });
+      if (step.kind === "ask") return step.result;
+      const { outcome } = step;
       const form = outcome.result;
       if (form.action !== "accept") {
         return pickerResult(

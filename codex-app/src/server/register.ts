@@ -4,7 +4,7 @@ import { createSettings, type OpenAIUiResourceMetadata } from "@openai/mcp-exten
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { createAnalyzer } from "./analysis.ts";
 import { registerAppTools } from "./app-tools.ts";
-import type { ServerContext } from "./context.ts";
+import { answerWithRoots, type ServerContext } from "./context.ts";
 import { registerForms } from "./forms.ts";
 import { registerMentions } from "./mentions.ts";
 import { SettingsSchema, type StateStore } from "./state.ts";
@@ -124,6 +124,7 @@ export const registerFallowApp = (
     }),
   );
 
+  answerWithRoots(server);
   registerTools(context);
   registerAppTools(context);
   registerForms(context);

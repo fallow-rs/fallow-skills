@@ -24473,9 +24473,32 @@ function isExtensionReusedRequestMethod(method) {
   return method === "tasks/get" || method === "tasks/cancel";
 }
 var ALL_CODECS = [rev2025Codec, rev2026Codec];
+function isPlainObject$3(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function requestMetaOf(params) {
+  if (!isPlainObject$3(params)) return void 0;
+  const meta3 = params["_meta"];
+  return isPlainObject$3(meta3) ? meta3 : void 0;
+}
+function hasEnvelopeClaim(params) {
+  const meta3 = requestMetaOf(params);
+  return meta3 !== void 0 && PROTOCOL_VERSION_META_KEY in meta3;
+}
+function envelopeClaimVersion(params) {
+  const value = requestMetaOf(params)?.[PROTOCOL_VERSION_META_KEY];
+  return typeof value === "string" ? value : void 0;
+}
+function validateEnvelopeMeta(meta3) {
+  return codecForVersion(MODERN_WIRE_REVISION).validateEnvelopeMeta(meta3);
+}
 var states = /* @__PURE__ */ new WeakMap();
 function extensionStateOf(protocol) {
   return states.get(protocol);
+}
+async function extensionsSettled(protocol) {
+  const ready = states.get(protocol)?.ready;
+  if (ready !== void 0) await ready;
 }
 function assertExtensionCapabilitiesUnowned(protocol, capabilities) {
   const state = states.get(protocol);
@@ -24664,8 +24687,50 @@ var LADDER_ERROR_HTTP_STATUS = {
   [ProtocolErrorCode.MissingRequiredClientCapability]: 400,
   [HEADER_MISMATCH_ERROR_CODE]: 400
 };
+function rejection(rung, cell, httpStatus, error62, settled) {
+  return {
+    kind: "reject",
+    rung,
+    cell,
+    httpStatus,
+    code: error62.code,
+    message: error62.message,
+    ...error62.data !== void 0 && { data: error62.data },
+    settled
+  };
+}
+function carriesValidModernEnvelopeClaim(params) {
+  if (!hasEnvelopeClaim(params)) return false;
+  const claimedVersion = envelopeClaimVersion(params);
+  if (claimedVersion === void 0 || !isModernProtocolVersion(claimedVersion)) return false;
+  const meta3 = requestMetaOf(params);
+  return meta3 !== void 0 && validateEnvelopeMeta(meta3).length === 0;
+}
+function modernOnlyStrictRejection(route, supportedVersions) {
+  switch (route.reason) {
+    case "http-method":
+      return rejection("http-method", "modern-only-method-not-allowed", 405, new ProtocolError(-32e3, "Method not allowed."), true);
+    case "batch":
+      return rejection("jsonrpc-shape", "modern-only-batch-not-supported", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batches are not supported by this endpoint"), true);
+    case "response":
+      return rejection("jsonrpc-shape", "modern-only-response-post", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC responses cannot be posted to this endpoint"), true);
+    case "notification":
+      return;
+    case "initialize":
+    case "no-claim": {
+      const requested = route.requestedVersion;
+      return rejection("era-classification", "modern-only-missing-envelope", 400, requested === void 0 ? new ProtocolError(ProtocolErrorCode.UnsupportedProtocolVersion, "Unsupported protocol version: the request did not name a protocol version", { supported: [...supportedVersions] }) : new UnsupportedProtocolVersionError({
+        supported: [...supportedVersions],
+        requested
+      }), true);
+    }
+  }
+}
 function parseSchema(schema, data) {
   return safeParse2(schema, data);
+}
+function shapeKeys(schemas) {
+  return new Set(schemas.flatMap((schema) => Object.keys(schema.shape)));
 }
 function isStandardSchema(schema) {
   if (schema == null) return false;
@@ -24734,6 +24799,50 @@ async function validateStandardSchema(schema, data) {
     data: result.value
   };
 }
+function zodEmittedPattern(schema) {
+  const jsonSchema = toJSONSchema(schema, {
+    target: JSON_SCHEMA_CONVERSION_TARGET,
+    io: "input"
+  });
+  return typeof jsonSchema.pattern === "string" ? jsonSchema.pattern : void 0;
+}
+var DATETIME_FRACTION_DIGITS = /\\\.\\d\{(\d+)\}/;
+function datetimeReferenceSchemas(pattern) {
+  const fractionDigits = DATETIME_FRACTION_DIGITS.exec(pattern);
+  const precisions = [
+    void 0,
+    -1,
+    0
+  ];
+  if (fractionDigits) precisions.push(Number(fractionDigits[1]));
+  return [false, true].flatMap((local) => [false, true].flatMap((offset) => precisions.map((precision) => iso_exports.datetime({
+    local,
+    offset,
+    precision
+  }))));
+}
+function referencePatternsForFormat(format3, pattern) {
+  let referenceSchemas;
+  switch (format3) {
+    case "email":
+      referenceSchemas = [email2()];
+      break;
+    case "uri":
+      referenceSchemas = [url()];
+      break;
+    case "date":
+      referenceSchemas = [iso_exports.date()];
+      break;
+    case "date-time":
+      referenceSchemas = datetimeReferenceSchemas(pattern);
+      break;
+  }
+  return new Set(referenceSchemas.map((schema) => zodEmittedPattern(schema)).filter((emitted) => emitted !== void 0));
+}
+function isLibraryFormatPattern(format3, pattern, vendor) {
+  if (vendor !== "zod") return true;
+  return referencePatternsForFormat(format3, pattern).has(pattern);
+}
 function promptArgumentsFromStandardSchema(schema, logger = console) {
   const jsonSchema = standardSchemaToJsonSchema(schema, "input", logger);
   const properties = jsonSchema.properties || {};
@@ -24743,6 +24852,161 @@ function promptArgumentsFromStandardSchema(schema, logger = console) {
     description: prop?.description,
     required: required2.includes(name)
   }));
+}
+function isJsonObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function convertStandardElicitationSchema(schema) {
+  try {
+    return standardSchemaToJsonSchema(schema, "input");
+  } catch (error62) {
+    const detail = error62 instanceof Error ? error62.message : String(error62);
+    throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema must describe an object with flat primitive properties: ${detail}`);
+  }
+}
+var ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS = /* @__PURE__ */ new Set([
+  "$comment",
+  "deprecated",
+  "description",
+  "examples",
+  "readOnly",
+  "title",
+  "writeOnly"
+]);
+function isAnnotationOnlyJsonSchemaKeyword(key) {
+  return ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS.has(key) || key.startsWith("x-");
+}
+var ROOT_KEYS = /* @__PURE__ */ (() => /* @__PURE__ */ new Set(["$schema", ...Object.keys(ElicitRequestFormParamsSchema.shape.requestedSchema.shape)]))();
+var PROPERTY_KEYS_BY_TYPE = {
+  string: /* @__PURE__ */ shapeKeys([
+    StringSchemaSchema,
+    UntitledSingleSelectEnumSchemaSchema,
+    TitledSingleSelectEnumSchemaSchema,
+    LegacyTitledEnumSchemaSchema
+  ]),
+  number: /* @__PURE__ */ shapeKeys([NumberSchemaSchema]),
+  integer: /* @__PURE__ */ shapeKeys([NumberSchemaSchema]),
+  boolean: /* @__PURE__ */ shapeKeys([BooleanSchemaSchema]),
+  array: /* @__PURE__ */ shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
+};
+var SUPPORTED_STRING_FORMATS = /* @__PURE__ */ (() => new Set(StringSchemaSchema.shape.format.unwrap().options))();
+function walkProperty(node2, path, vendor, unsupported) {
+  if (!isJsonObject(node2)) return node2;
+  const allowedKeys = typeof node2.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE, node2.type) ? PROPERTY_KEYS_BY_TYPE[node2.type] : void 0;
+  if (allowedKeys === void 0) return node2;
+  const pruned = {};
+  for (const [key, value] of Object.entries(node2)) if (allowedKeys.has(key) || isAnnotationOnlyJsonSchemaKeyword(key)) pruned[key] = value;
+  else if (key === "pattern" && node2.type === "string" && typeof node2.format === "string") {
+    if (!SUPPORTED_STRING_FORMATS.has(node2.format)) pruned[key] = value;
+    else if (typeof value !== "string" || !isLibraryFormatPattern(node2.format, value, vendor)) unsupported.push(`${path}.${key}`);
+  } else unsupported.push(`${path}.${key}`);
+  return pruned;
+}
+function walkRequestedSchema(converted, vendor) {
+  const pruned = {};
+  const unsupported = [];
+  for (const [key, value] of Object.entries(converted)) if (key === "properties" && isJsonObject(value)) pruned[key] = Object.fromEntries(Object.entries(value).map(([name, node2]) => [name, walkProperty(node2, `properties.${name}`, vendor, unsupported)]));
+  else if (ROOT_KEYS.has(key)) pruned[key] = value;
+  else if (!isAnnotationOnlyJsonSchemaKeyword(key)) unsupported.push(key);
+  if (unsupported.length > 0) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${unsupported.join(", ")}`);
+  return pruned;
+}
+function describeUnsupportedProperties(pruned, fallback) {
+  if (!isJsonObject(pruned.properties)) return fallback;
+  const offenders = Object.entries(pruned.properties).filter(([, node2]) => !parseSchema(PrimitiveSchemaDefinitionSchema, node2).success).map(([name]) => `properties.${name}`);
+  return offenders.length > 0 ? offenders.join(", ") : fallback;
+}
+function findDroppedConstraintPaths(original, parsed, path = "") {
+  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path}[${index}]`));
+  if (!isJsonObject(original) || !isJsonObject(parsed)) return [];
+  return Object.entries(original).flatMap(([key, value]) => {
+    const childPath = path ? `${path}.${key}` : key;
+    if (!Object.prototype.hasOwnProperty.call(parsed, key)) return isAnnotationOnlyJsonSchemaKeyword(key) ? [] : [childPath];
+    return findDroppedConstraintPaths(value, parsed[key], childPath);
+  });
+}
+function normalizeElicitInputParams(input2) {
+  if (!isStandardSchema(input2.requestedSchema)) return {
+    ...input2,
+    mode: "form",
+    requestedSchema: input2.requestedSchema
+  };
+  const vendor = input2.requestedSchema["~standard"].vendor;
+  const pruned = walkRequestedSchema(convertStandardElicitationSchema(input2.requestedSchema), vendor);
+  const parsed = parseSchema(ElicitRequestFormParamsSchema.shape.requestedSchema, pruned);
+  if (!parsed.success) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema only supports flat primitive properties (string, number, integer, boolean, and string enums): ${describeUnsupportedProperties(pruned, parsed.error.message)}`);
+  const droppedConstraints = findDroppedConstraintPaths(pruned, parsed.data);
+  if (droppedConstraints.length > 0) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${droppedConstraints.join(", ")}`);
+  const danglingRequired = (parsed.data.required ?? []).filter((key) => !Object.prototype.hasOwnProperty.call(parsed.data.properties, key));
+  if (danglingRequired.length > 0) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema lists required properties that are not defined in properties: ${danglingRequired.join(", ")}`);
+  return {
+    ...input2,
+    mode: "form",
+    requestedSchema: parsed.data
+  };
+}
+function buildInputRequired(spec) {
+  const hasInputRequests = spec.inputRequests !== void 0 && Object.keys(spec.inputRequests).length > 0;
+  const hasRequestState = typeof spec.requestState === "string";
+  if (!hasInputRequests && !hasRequestState) throw new TypeError("inputRequired() requires at least one of inputRequests (with at least one entry) or requestState (spec: every InputRequiredResult MUST include at least one of the two)");
+  return {
+    resultType: "input_required",
+    ...spec.inputRequests !== void 0 && { inputRequests: spec.inputRequests },
+    ...spec.requestState !== void 0 && { requestState: spec.requestState }
+  };
+}
+var inputRequired = /* @__PURE__ */ Object.assign(buildInputRequired, {
+  elicit(params) {
+    try {
+      return {
+        method: "elicitation/create",
+        params: normalizeElicitInputParams(params)
+      };
+    } catch (error62) {
+      throw error62 instanceof ProtocolError ? new TypeError(error62.message, { cause: error62 }) : error62;
+    }
+  },
+  elicitUrl(params) {
+    return {
+      method: "elicitation/create",
+      params: {
+        ...params,
+        mode: "url"
+      }
+    };
+  },
+  createMessage(params) {
+    return {
+      method: "sampling/createMessage",
+      params
+    };
+  },
+  listRoots() {
+    return { method: "roots/list" };
+  }
+});
+function inputResponse(responses, key) {
+  if (responses === void 0 || typeof responses !== "object" || responses === null) return { kind: "missing" };
+  const entry = responses[key];
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return { kind: "missing" };
+  const candidate = entry;
+  if (candidate["action"] === "accept" || candidate["action"] === "decline" || candidate["action"] === "cancel") {
+    const content = candidate["content"];
+    return {
+      kind: "elicit",
+      action: candidate["action"],
+      ...content !== null && typeof content === "object" && !Array.isArray(content) && { content }
+    };
+  }
+  if (Array.isArray(candidate["roots"])) return {
+    kind: "roots",
+    roots: candidate["roots"]
+  };
+  if (typeof candidate["role"] === "string" && candidate["content"] !== void 0) return {
+    kind: "sampling",
+    result: candidate
+  };
+  return { kind: "missing" };
 }
 var REQUEST_STATE_ONLY_LEG_PACING_MS = 250;
 function inputRequiredRoundsExceededMessage(method, maxRounds) {
@@ -24961,6 +25225,9 @@ function withRequestStateValue(ctx, value) {
   };
 }
 var writeNegotiatedProtocolVersion;
+function setNegotiatedProtocolVersion(instance, version3) {
+  writeNegotiatedProtocolVersion(instance, version3);
+}
 var writeInstrumentation;
 function setProtocolInstrumentation(instance, instrumentation) {
   writeInstrumentation(instance, instrumentation);
@@ -26960,8 +27227,8 @@ function perRequestClassificationOf(transport) {
   return transport instanceof PerRequestHTTPServerTransport ? readClassification(transport) : void 0;
 }
 var modernOnly = /* @__PURE__ */ new WeakMap();
-function legacyAdvertisedCapabilities(server2, capabilities) {
-  const ids = modernOnly.get(server2);
+function legacyAdvertisedCapabilities(server, capabilities) {
+  const ids = modernOnly.get(server);
   if (ids === void 0 || capabilities.extensions === void 0) return capabilities;
   const { extensions, ...rest } = capabilities;
   const kept = Object.fromEntries(Object.entries(extensions).filter(([id]) => !ids.has(id)));
@@ -34385,24 +34652,24 @@ function getCompleter(schema) {
   return schema[COMPLETABLE_SYMBOL]?.complete;
 }
 function installServerExtensions(mcp, extensions) {
-  const server2 = mcp.server;
-  installExtensions(server2, extensions, server2.getCapabilities(), (capabilities) => server2.registerCapabilities(capabilities), (id, installed) => contextFor(mcp, id, installed));
+  const server = mcp.server;
+  installExtensions(server, extensions, server.getCapabilities(), (capabilities) => server.registerCapabilities(capabilities), (id, installed) => contextFor(mcp, id, installed));
 }
 function contextFor(mcp, id, installed) {
-  const server2 = mcp.server;
+  const server = mcp.server;
   return {
     mcp,
     capability(settings) {
-      writeExtensionCapability(server2, id, settings, (capabilities) => server2.registerCapabilities(capabilities));
+      writeExtensionCapability(server, id, settings, (capabilities) => server.registerCapabilities(capabilities));
     },
     require(extensionId) {
       requireExtension("server", installed, id, extensionId);
     },
     use(method, middleware) {
-      useAsExtension(server2, method, middleware);
+      useAsExtension(server, method, middleware);
     },
     setRequestHandler(name, schemas, handler) {
-      setExtensionRequestHandler(server2, id, name, schemas, handler);
+      setExtensionRequestHandler(server, id, name, schemas, handler);
     }
   };
 }
@@ -34550,20 +34817,26 @@ var INPUT_REQUIRED_CAPABLE_METHODS = /* @__PURE__ */ new Set([
 var writeClientIdentity;
 var installDiscoverHandler;
 var readServerIdentity;
+function installModernOnlyHandlers(server, servedModernVersions) {
+  installDiscoverHandler(server, servedModernVersions);
+}
+function serverIdentityOf(server) {
+  return readServerIdentity(server);
+}
 var Server = class extends Protocol {
   _clientCapabilities;
   _clientVersion;
   static {
-    writeClientIdentity = (server2, identity) => {
-      if (identity.clientCapabilities !== void 0) server2._clientCapabilities = identity.clientCapabilities;
-      if (identity.clientInfo !== void 0) server2._clientVersion = identity.clientInfo;
+    writeClientIdentity = (server, identity) => {
+      if (identity.clientCapabilities !== void 0) server._clientCapabilities = identity.clientCapabilities;
+      if (identity.clientInfo !== void 0) server._clientVersion = identity.clientInfo;
     };
-    installDiscoverHandler = (server2, servedModernVersions) => {
-      const missing = servedModernVersions.filter((version3) => !server2._supportedProtocolVersions.includes(version3));
-      if (missing.length > 0) server2._supportedProtocolVersions = [...server2._supportedProtocolVersions, ...missing];
-      server2.setRequestHandler("server/discover", () => server2._ondiscover());
+    installDiscoverHandler = (server, servedModernVersions) => {
+      const missing = servedModernVersions.filter((version3) => !server._supportedProtocolVersions.includes(version3));
+      if (missing.length > 0) server._supportedProtocolVersions = [...server._supportedProtocolVersions, ...missing];
+      server.setRequestHandler("server/discover", () => server._ondiscover());
     };
-    readServerIdentity = (server2) => server2._serverInfo;
+    readServerIdentity = (server) => server._serverInfo;
   }
   _capabilities;
   _instructions;
@@ -35890,8 +36163,270 @@ function unwrapOptionalSchema(schema) {
   return schema.def?.innerType ?? schema;
 }
 
+// node_modules/@modelcontextprotocol/server/dist/listenRouter-CksYYEMh.mjs
+function listenFilterAccepts(filter, event) {
+  switch (event.kind) {
+    case "tools_list_changed":
+      return filter.toolsListChanged === true;
+    case "prompts_list_changed":
+      return filter.promptsListChanged === true;
+    case "resources_list_changed":
+      return filter.resourcesListChanged === true;
+    case "resource_updated":
+      return filter.resourceSubscriptions !== void 0 && filter.resourceSubscriptions.includes(event.uri);
+  }
+}
+function honoredSubset(requested, capabilities) {
+  const honored = {};
+  const allow = (bit) => capabilities === void 0 || bit === true;
+  if (requested.toolsListChanged === true && allow(capabilities?.tools?.listChanged)) honored.toolsListChanged = true;
+  if (requested.promptsListChanged === true && allow(capabilities?.prompts?.listChanged)) honored.promptsListChanged = true;
+  if (requested.resourcesListChanged === true && allow(capabilities?.resources?.listChanged)) honored.resourcesListChanged = true;
+  if (requested.resourceSubscriptions !== void 0 && requested.resourceSubscriptions.length > 0 && allow(capabilities?.resources?.subscribe)) honored.resourceSubscriptions = [...requested.resourceSubscriptions];
+  return honored;
+}
+var DEFAULT_MAX_SUBSCRIPTIONS = 1024;
+function stampSubscriptionId(notification, subscriptionId) {
+  return {
+    method: notification.method,
+    params: {
+      ...notification.params,
+      _meta: {
+        ...notification.params?._meta,
+        [SUBSCRIPTION_ID_META_KEY]: subscriptionId
+      }
+    }
+  };
+}
+function parseListenFilter(message) {
+  const outcome = codecForVersion(MODERN_WIRE_REVISION).validateRequest("subscriptions/listen", message);
+  return outcome.ok ? outcome.value.params?.notifications : void 0;
+}
+var CHANGE_NOTIFICATION_METHODS = /* @__PURE__ */ new Set([
+  "notifications/tools/list_changed",
+  "notifications/prompts/list_changed",
+  "notifications/resources/list_changed",
+  "notifications/resources/updated"
+]);
+var StdioListenRouter = class {
+  /** Active subscriptions, keyed by the listen request's JSON-RPC id verbatim. */
+  _subs = /* @__PURE__ */ new Map();
+  /**
+  * The serving instance's declared capabilities. Filled in by the entry
+  * once the modern instance is constructed (the router is created before
+  * the instance exists), so the acknowledged filter is narrowed against
+  * what the server can actually deliver.
+  */
+  _serverCapabilities;
+  /**
+  * The serving instance's identity, stamped onto the graceful-close
+  * results' `_meta` (the spec's `SubscriptionsListenResultMetaObject` extends
+  * `ResultMetaObject`). Handed over together with the capabilities.
+  */
+  _serverInfo;
+  constructor(_maxSubscriptions = DEFAULT_MAX_SUBSCRIPTIONS, serverCapabilities, serverInfo) {
+    this._maxSubscriptions = _maxSubscriptions;
+    this._serverCapabilities = serverCapabilities;
+    this._serverInfo = serverInfo;
+  }
+  /**
+  * Record the serving instance's declared capabilities and identity once
+  * it has been constructed. Called by `serveStdio`'s connect path;
+  * subsequent `serve()` calls narrow the honored filter against the
+  * capabilities, and `teardownAll()` stamps the identity.
+  */
+  setServerCapabilities(capabilities, serverInfo) {
+    this._serverCapabilities = capabilities;
+    if (serverInfo !== void 0) this._serverInfo = serverInfo;
+  }
+  /** Whether `id` is an active listen subscription on this connection. */
+  has(id) {
+    return this._subs.has(id);
+  }
+  /**
+  * Serve one inbound `subscriptions/listen` request: registers the
+  * subscription and returns the stamped acknowledged notification (or, on
+  * capacity / params rejection, the in-band JSON-RPC error response).
+  *
+  * @throws when called before {@linkcode setServerCapabilities} (or the
+  * constructor) has supplied the serving instance's capabilities. Honoring a
+  * filter without knowing the server's advertised capabilities would fail
+  * open (deliver unadvertised types); the entry guarantees capabilities are
+  * set before any listen request is routed here.
+  */
+  serve(message) {
+    if (this._serverCapabilities === void 0) throw new Error("StdioListenRouter.serve() called before setServerCapabilities(); refusing to honor a filter without capabilities");
+    if (this._subs.size >= this._maxSubscriptions) return {
+      jsonrpc: "2.0",
+      id: message.id,
+      error: {
+        code: -32603,
+        message: "Subscription limit reached"
+      }
+    };
+    const filter = parseListenFilter(message);
+    if (filter === void 0) return {
+      jsonrpc: "2.0",
+      id: message.id,
+      error: {
+        code: -32602,
+        message: "Invalid params: 'notifications' is required and must be a valid SubscriptionFilter"
+      }
+    };
+    const honored = honoredSubset(filter, this._serverCapabilities);
+    this._subs.set(message.id, honored);
+    return stampSubscriptionId({
+      method: "notifications/subscriptions/acknowledged",
+      params: { notifications: honored }
+    }, message.id);
+  }
+  /**
+  * Tear down one subscription (inbound `notifications/cancelled`). Returns
+  * `true` when a subscription was removed. After this call NOTHING further
+  * is delivered for that subscription id (the post-cancel hardening).
+  */
+  cancel(id) {
+    return this._subs.delete(id);
+  }
+  /**
+  * Route an outbound notification through the active subscriptions.
+  *
+  * - For a subscription-gated change notification, returns one stamped copy
+  *   per subscription that opted in to it (an empty array means it is
+  *   dropped — the modern era never delivers an un-requested change type).
+  * - For any other outbound message, returns `'passthrough'` (the entry
+  *   forwards it as-is).
+  */
+  routeOutbound(message) {
+    if (!CHANGE_NOTIFICATION_METHODS.has(message.method)) return "passthrough";
+    const uriParam = message.params?.["uri"];
+    const uri2 = typeof uriParam === "string" ? uriParam : void 0;
+    const event = notificationToServerEvent(message.method, uri2);
+    const out = [];
+    for (const [subscriptionId, filter] of this._subs) if (listenFilterAccepts(filter, event)) out.push(stampSubscriptionId({
+      method: message.method,
+      params: message.params ?? {}
+    }, subscriptionId));
+    return out;
+  }
+  /**
+  * Server-side graceful teardown of every active subscription: returns the
+  * empty `subscriptions/listen` JSON-RPC result for each subscription id —
+  * the spec's graceful-close signal, `_meta` carrying the subscription id
+  * and the serving instance's identity — for the entry to emit before
+  * closing the wire. Clears the set so nothing further is delivered.
+  */
+  teardownAll() {
+    const out = [];
+    for (const id of this._subs.keys()) out.push({
+      jsonrpc: "2.0",
+      id,
+      result: {
+        resultType: "complete",
+        _meta: {
+          [SUBSCRIPTION_ID_META_KEY]: id,
+          ...this._serverInfo !== void 0 && { [SERVER_INFO_META_KEY]: this._serverInfo }
+        }
+      }
+    });
+    this._subs.clear();
+    return out;
+  }
+};
+function notificationToServerEvent(method, uri2) {
+  switch (method) {
+    case "notifications/tools/list_changed":
+      return { kind: "tools_list_changed" };
+    case "notifications/prompts/list_changed":
+      return { kind: "prompts_list_changed" };
+    case "notifications/resources/list_changed":
+      return { kind: "resources_list_changed" };
+    default:
+      return {
+        kind: "resource_updated",
+        uri: uri2 ?? ""
+      };
+  }
+}
+
 // node_modules/@modelcontextprotocol/server/dist/index.mjs
 var DEFAULT_MAX_REQUEST_BODY_SIZE = 4 * 1024 * 1024;
+var PREFIX = "v1.";
+function bytesToBase64Url(bytes) {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCodePoint(b);
+  return btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+function constantTimeTagEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.codePointAt(i) ^ b.codePointAt(i);
+  return r === 0;
+}
+function base64UrlToBytes(s) {
+  const b64 = s.replaceAll("-", "+").replaceAll("_", "/");
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.codePointAt(i);
+  return bytes;
+}
+function createRequestStateCodec(options) {
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle === void 0) throw new TypeError("createRequestStateCodec requires the Web Crypto API (globalThis.crypto.subtle); see https://ts.sdk.modelcontextprotocol.io/v2/troubleshooting for the Node.js polyfill instructions");
+  const keyBytes = typeof options.key === "string" ? new TextEncoder().encode(options.key) : Uint8Array.from(options.key);
+  if (keyBytes.byteLength < 32) throw new RangeError(`createRequestStateCodec: key must be at least 32 bytes (got ${keyBytes.byteLength})`);
+  const ttlSeconds = options.ttlSeconds ?? 600;
+  if (!Number.isFinite(ttlSeconds)) throw new RangeError("createRequestStateCodec: ttlSeconds must be a finite number");
+  const bind2 = options.bind;
+  let cryptoKey;
+  const importedKey = () => cryptoKey ??= subtle.importKey("raw", keyBytes, {
+    name: "HMAC",
+    hash: "SHA-256"
+  }, false, ["sign", "verify"]);
+  const utf8 = new TextEncoder();
+  const BIND_LABEL = "mcp.requestState.bind:";
+  const bindTag = async (value) => {
+    return bytesToBase64Url(new Uint8Array(await subtle.sign("HMAC", await importedKey(), utf8.encode(BIND_LABEL + value))).slice(0, 16));
+  };
+  return {
+    async mint(payload, ctx) {
+      const envelope = {
+        p: payload,
+        exp: Math.floor(Date.now() / 1e3) + ttlSeconds
+      };
+      if (bind2 !== void 0) {
+        if (ctx === void 0) throw new TypeError("createRequestStateCodec: mint() requires ctx when a bind callback is configured");
+        envelope.b = await bindTag(bind2(ctx));
+      }
+      const body = bytesToBase64Url(utf8.encode(JSON.stringify(envelope)));
+      return `${PREFIX}${body}.${bytesToBase64Url(new Uint8Array(await subtle.sign("HMAC", await importedKey(), utf8.encode(PREFIX + body))))}`;
+    },
+    async verify(state, ctx) {
+      const dot = state.lastIndexOf(".");
+      if (!state.startsWith(PREFIX) || dot <= 3) throw new Error("malformed");
+      const body = state.slice(3, dot);
+      let macBytes;
+      try {
+        macBytes = base64UrlToBytes(state.slice(dot + 1));
+      } catch {
+        throw new Error("malformed");
+      }
+      if (!await subtle.verify("HMAC", await importedKey(), macBytes, utf8.encode(PREFIX + body))) throw new Error("mac");
+      let envelope;
+      try {
+        envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(base64UrlToBytes(body)));
+      } catch {
+        throw new Error("malformed");
+      }
+      if (typeof envelope.exp !== "number" || envelope.exp < Math.floor(Date.now() / 1e3)) throw new Error("expired");
+      if (bind2 !== void 0) {
+        const expected = await bindTag(bind2(ctx));
+        if (envelope.b === void 0 || !constantTimeTagEqual(envelope.b, expected)) throw new Error("bind");
+      } else if (envelope.b !== void 0) throw new Error("bind");
+      return envelope.p;
+    }
+  };
+}
 
 // node_modules/@modelcontextprotocol/server/dist/stdio.mjs
 var swallowsErrorsAfterClose = /* @__PURE__ */ Symbol("swallowsErrorsAfterClose");
@@ -35994,6 +36529,411 @@ var StdioServerTransport = class {
     });
   }
 };
+var DISCARD_ANSWER_TIMEOUT_MS = 3e3;
+var StdioConnectionChannel = class {
+  onclose;
+  onerror;
+  onmessage;
+  _closed = false;
+  /** Request ids the entry delivered to the instance that the instance has not yet answered. */
+  _pendingRequests = /* @__PURE__ */ new Set();
+  _drainWaiters = [];
+  constructor(_wire, _onInstanceClose, _outboundIntercept) {
+    this._wire = _wire;
+    this._onInstanceClose = _onInstanceClose;
+    this._outboundIntercept = _outboundIntercept;
+  }
+  async start() {
+  }
+  async send(message, options) {
+    if (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) {
+      const { id } = message;
+      if (id !== void 0) this._settle(id);
+    }
+    if (this._closed) return;
+    if (this._outboundIntercept?.(message) === "handled") return;
+    return this._wire.send(message, options);
+  }
+  setProtocolVersion = (version3) => {
+    this._wire.setProtocolVersion?.(version3);
+  };
+  /** Forwards one inbound message to the connected instance. */
+  deliver(message, extra) {
+    if (this._closed) return;
+    if (isJSONRPCRequest(message)) this._pendingRequests.add(message.id);
+    else if (isJSONRPCNotification(message) && message.method === "notifications/cancelled") {
+      const cancelledId = message.params?.requestId;
+      if (cancelledId !== void 0) this._settle(cancelledId);
+    }
+    this.onmessage?.(message, extra);
+  }
+  /**
+  * Resolves once every request delivered to the instance has been answered
+  * through {@linkcode send}, settled by a delivered cancellation, or the
+  * channel has been closed and nothing further can be answered. The wait is
+  * bounded by `timeoutMs` as a backstop so no edge can hold the caller
+  * indefinitely; resolves `false` only when the bound elapsed with requests
+  * still unanswered. Used by the probe-discard path so a probe request the
+  * entry accepted is never silently dropped.
+  */
+  async whenRequestsAnswered(timeoutMs) {
+    if (this._closed || this._pendingRequests.size === 0) return true;
+    return await new Promise((resolve4) => {
+      const waiter = () => {
+        clearTimeout(timer);
+        resolve4(true);
+      };
+      const timer = setTimeout(() => {
+        this._drainWaiters = this._drainWaiters.filter((pending) => pending !== waiter);
+        resolve4(false);
+      }, timeoutMs);
+      this._drainWaiters.push(waiter);
+    });
+  }
+  async close() {
+    if (this._closed) return;
+    this._closed = true;
+    this._pendingRequests.clear();
+    this._releaseDrainWaiters();
+    try {
+      this._onInstanceClose();
+    } finally {
+      this.onclose?.();
+    }
+  }
+  _settle(id) {
+    this._pendingRequests.delete(id);
+    if (this._pendingRequests.size === 0) this._releaseDrainWaiters();
+  }
+  _releaseDrainWaiters() {
+    const waiters = this._drainWaiters;
+    this._drainWaiters = [];
+    for (const waiter of waiters) waiter();
+  }
+};
+function classifyOpeningMessage(message) {
+  const params = message.params;
+  if (message.method === "initialize" && !carriesValidModernEnvelopeClaim(params)) {
+    const requestedVersion = params !== null && typeof params === "object" && typeof params.protocolVersion === "string" ? params.protocolVersion : void 0;
+    return {
+      kind: "legacy",
+      reason: "initialize",
+      ...requestedVersion !== void 0 && { requestedVersion }
+    };
+  }
+  if (!hasEnvelopeClaim(params)) return {
+    kind: "legacy",
+    reason: "no-claim"
+  };
+  const meta3 = requestMetaOf(params);
+  const firstIssue = (meta3 === void 0 ? [] : validateEnvelopeMeta(meta3))[0];
+  if (firstIssue !== void 0) return {
+    kind: "invalid-envelope",
+    issue: firstIssue
+  };
+  const claimedVersion = envelopeClaimVersion(params);
+  if (claimedVersion === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) return {
+    kind: "unsupported-revision",
+    requested: claimedVersion ?? "unknown"
+  };
+  return {
+    kind: "modern",
+    revision: claimedVersion,
+    classification: {
+      era: "modern",
+      revision: claimedVersion
+    }
+  };
+}
+function serveStdio(factory, options = {}) {
+  const legacyMode = options.legacy ?? "serve";
+  const wire = options.transport ?? new StdioServerTransport();
+  let state = { phase: "opening" };
+  let discarding;
+  let closing = false;
+  const isTornDown = () => closing || state.phase === "closed";
+  const reportError = (error62) => {
+    try {
+      options.onerror?.(error62);
+    } catch {
+    }
+  };
+  const writeErrorResponse = (id, code2, message, data) => wire.send({
+    jsonrpc: "2.0",
+    id,
+    error: {
+      code: code2,
+      message,
+      ...data !== void 0 && { data }
+    }
+  }).catch((error62) => reportError(toError(error62)));
+  const listenRouter = new StdioListenRouter(options.maxSubscriptions ?? DEFAULT_MAX_SUBSCRIPTIONS);
+  const modernOutboundIntercept = (message) => {
+    if (!isJSONRPCNotification(message)) return void 0;
+    const routed = listenRouter.routeOutbound(message);
+    if (routed === "passthrough") return void 0;
+    for (const stamped of routed) wire.send({
+      jsonrpc: "2.0",
+      ...stamped
+    }).catch((error62) => reportError(toError(error62)));
+    return "handled";
+  };
+  const tryServeListen = async (message) => {
+    if (isJSONRPCRequest(message) && message.method === "subscriptions/listen") {
+      const meta3 = requestMetaOf(message.params);
+      const issue2 = hasEnvelopeClaim(message.params) ? (meta3 === void 0 ? [] : validateEnvelopeMeta(meta3))[0] : {
+        key: "_meta",
+        problem: "the per-request envelope is required on protocol revision 2026-07-28"
+      };
+      const claimedVersion = envelopeClaimVersion(message.params);
+      let reply;
+      if (issue2 !== void 0) reply = {
+        jsonrpc: "2.0",
+        id: message.id,
+        error: {
+          code: -32602,
+          message: `Invalid _meta envelope: ${issue2.key}: ${issue2.problem}`
+        }
+      };
+      else if (claimedVersion === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) {
+        const error62 = new UnsupportedProtocolVersionError({
+          supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
+          requested: claimedVersion ?? "unknown"
+        });
+        reply = {
+          jsonrpc: "2.0",
+          id: message.id,
+          error: {
+            code: error62.code,
+            message: error62.message,
+            data: error62.data
+          }
+        };
+      } else reply = listenRouter.serve(message);
+      await wire.send("error" in reply ? reply : {
+        jsonrpc: "2.0",
+        method: reply.method,
+        params: reply.params
+      }).catch((error62) => reportError(toError(error62)));
+      return true;
+    }
+    if (isJSONRPCNotification(message) && message.method === "notifications/cancelled") {
+      const cancelledId = message.params?.requestId;
+      if (cancelledId !== void 0 && listenRouter.cancel(cancelledId)) return true;
+    }
+    return false;
+  };
+  const answerLegacyRejection = (request, reason, requestedVersion) => {
+    const rejection2 = modernOnlyStrictRejection({
+      kind: "legacy",
+      reason,
+      ...requestedVersion !== void 0 && { requestedVersion }
+    }, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
+    if (rejection2 === void 0) return Promise.resolve();
+    reportError(/* @__PURE__ */ new Error(`Rejected 2025-era request on a modern-only stdio connection (${rejection2.cell}): ${rejection2.message}`));
+    return writeErrorResponse(request.id, rejection2.code, rejection2.message, rejection2.data);
+  };
+  const onInstanceClosed = (channel) => {
+    if (closing || channel === discarding) return;
+    closeAll();
+  };
+  const connectInstance = async (era, revision) => {
+    const product = await factory({ era });
+    const server = product instanceof McpServer ? product.server : product;
+    await extensionsSettled(server);
+    if (era === "modern") {
+      setNegotiatedProtocolVersion(server, revision);
+      installModernOnlyHandlers(server, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
+      listenRouter.setServerCapabilities(server.getCapabilities(), serverIdentityOf(server));
+    }
+    const channel = new StdioConnectionChannel(wire, () => onInstanceClosed(channel), era === "modern" ? modernOutboundIntercept : void 0);
+    await product.connect(channel);
+    return {
+      product,
+      channel
+    };
+  };
+  const disposeLateInstance = (instance) => instance.product.close().catch((error62) => reportError(toError(error62)));
+  const discardProbeInstance = async (instance) => {
+    discarding = instance.channel;
+    try {
+      if (!await instance.channel.whenRequestsAnswered(DISCARD_ANSWER_TIMEOUT_MS)) reportError(/* @__PURE__ */ new Error(`Discarded the probe instance with requests still unanswered after ${DISCARD_ANSWER_TIMEOUT_MS}ms; continuing with the fallback`));
+      await instance.product.close();
+    } catch (error62) {
+      reportError(toError(error62));
+    } finally {
+      discarding = void 0;
+    }
+  };
+  const processMessage = async (message) => {
+    if (state.phase === "closed") return;
+    if (state.phase === "pinned") {
+      if (state.era === "modern" && isJSONRPCRequest(message) && message.method === "initialize" && !carriesValidModernEnvelopeClaim(message.params)) {
+        await answerLegacyRejection(message, "initialize", message.params !== null && typeof message.params === "object" && typeof message.params.protocolVersion === "string" ? message.params.protocolVersion : void 0);
+        return;
+      }
+      if (state.era === "modern" && await tryServeListen(message)) return;
+      if (isTornDown()) return;
+      state.instance.channel.deliver(message);
+      return;
+    }
+    if (!isJSONRPCRequest(message) && !isJSONRPCNotification(message)) {
+      reportError(/* @__PURE__ */ new Error("Discarded a JSON-RPC response received before the connection negotiated an era"));
+      return;
+    }
+    const opening = classifyOpeningMessage(message);
+    switch (opening.kind) {
+      case "invalid-envelope": {
+        const detail = `Invalid _meta envelope for protocol revision 2026-07-28: ${opening.issue.key}: ${opening.issue.problem}`;
+        if (isJSONRPCRequest(message)) await writeErrorResponse(message.id, ProtocolErrorCode.InvalidParams, detail, { envelope: opening.issue });
+        else reportError(/* @__PURE__ */ new Error(`Discarded a notification with a malformed envelope: ${detail}`));
+        return;
+      }
+      case "unsupported-revision":
+        if (isJSONRPCRequest(message)) {
+          const error62 = new UnsupportedProtocolVersionError({
+            supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
+            requested: opening.requested
+          });
+          reportError(error62);
+          await writeErrorResponse(message.id, error62.code, error62.message, error62.data);
+        } else reportError(/* @__PURE__ */ new Error(`Discarded a notification claiming unsupported protocol revision ${opening.requested}`));
+        return;
+      case "modern":
+        if (isJSONRPCRequest(message) && message.method === "server/discover") {
+          if (state.phase === "probe") {
+            state.instance.channel.deliver(message, { classification: opening.classification });
+            return;
+          }
+          const instance = await connectInstance("modern", opening.revision);
+          if (isTornDown()) {
+            await disposeLateInstance(instance);
+            return;
+          }
+          state = {
+            phase: "probe",
+            instance
+          };
+          instance.channel.deliver(message, { classification: opening.classification });
+          return;
+        }
+        if (state.phase === "probe") {
+          if (isJSONRPCNotification(message)) {
+            state.instance.channel.deliver(message, { classification: opening.classification });
+            return;
+          }
+          state = {
+            phase: "pinned",
+            era: "modern",
+            instance: state.instance
+          };
+        } else {
+          const instance = await connectInstance("modern", opening.revision);
+          if (isTornDown()) {
+            await disposeLateInstance(instance);
+            return;
+          }
+          state = {
+            phase: "pinned",
+            era: "modern",
+            instance
+          };
+        }
+        if (await tryServeListen(message)) return;
+        if (isTornDown()) return;
+        state.instance.channel.deliver(message, { classification: opening.classification });
+        return;
+      case "legacy": {
+        if (legacyMode === "reject") {
+          if (isJSONRPCRequest(message)) await answerLegacyRejection(message, opening.reason, opening.requestedVersion);
+          return;
+        }
+        if (state.phase === "probe") {
+          await discardProbeInstance(state.instance);
+          if (isTornDown()) return;
+          state = { phase: "opening" };
+        }
+        const instance = await connectInstance("legacy");
+        if (isTornDown()) {
+          await disposeLateInstance(instance);
+          return;
+        }
+        state = {
+          phase: "pinned",
+          era: "legacy",
+          instance
+        };
+        state.instance.channel.deliver(message);
+        return;
+      }
+    }
+  };
+  const queue = [];
+  let pumping = false;
+  const pump = async () => {
+    if (pumping) return;
+    pumping = true;
+    try {
+      while (queue.length > 0) {
+        const message = queue.shift();
+        try {
+          await processMessage(message);
+        } catch (error62) {
+          if (isJSONRPCRequest(message)) await writeErrorResponse(message.id, ProtocolErrorCode.InternalError, "Internal server error");
+          reportError(toError(error62));
+        }
+      }
+    } finally {
+      pumping = false;
+    }
+  };
+  const closeAll = async () => {
+    if (closing || state.phase === "closed") return;
+    closing = true;
+    const current = state;
+    state = { phase: "closed" };
+    for (const result of listenRouter.teardownAll()) await wire.send(result).catch((error62) => reportError(toError(error62)));
+    if (current.phase === "probe" || current.phase === "pinned") await current.instance.product.close().catch((error62) => reportError(toError(error62)));
+    await wire.close().catch((error62) => reportError(toError(error62)));
+  };
+  wire.onmessage = (message) => {
+    queue.push(message);
+    pump();
+  };
+  wire.onerror = (error62) => {
+    reportError(error62);
+    if (state.phase === "probe" || state.phase === "pinned") state.instance.channel.onerror?.(error62);
+  };
+  wire.onclose = () => {
+    if (closing || state.phase === "closed") return;
+    closing = true;
+    const current = state;
+    state = { phase: "closed" };
+    if (current.phase === "probe" || current.phase === "pinned") current.instance.product.close().catch((error62) => reportError(toError(error62)));
+  };
+  const started = wire.start().catch((error62) => {
+    reportError(toError(error62));
+    throw error62;
+  });
+  started.catch(() => {
+  });
+  return { close: async () => {
+    await started.catch(() => {
+    });
+    await closeAll();
+  } };
+}
+function toError(value) {
+  return value instanceof Error ? value : new Error(String(value));
+}
+
+// src/server/form-state.ts
+import { randomBytes } from "node:crypto";
+var STATE_TTL_SECONDS = 60 * 60;
+var formStates = createRequestStateCodec({
+  key: randomBytes(32),
+  ttlSeconds: STATE_TTL_SECONDS
+});
 
 // ../agent-view/src/categories.ts
 var CATEGORY_ORDER = [
@@ -37438,14 +38378,14 @@ var OpenAIFormClientCapabilitiesSchema = external_exports.object({
     [OPENAI_ELICITATION_EXTENSION_ID]: external_exports.object({ form: external_exports.object({}) })
   })
 });
-function createElicitInputLegacy(server2) {
+function createElicitInputLegacy(server) {
   return async (context2, params, options) => {
     const envelope = RequestEnvelopeSchema.parse(context2.mcpReq.envelope ?? {});
-    const protocolVersion = envelope["io.modelcontextprotocol/protocolVersion"] ?? server2.server.getNegotiatedProtocolVersion();
+    const protocolVersion = envelope["io.modelcontextprotocol/protocolVersion"] ?? server.server.getNegotiatedProtocolVersion();
     if (protocolVersion !== void 0 && protocolVersion >= "2026-07-28") {
       throw new Error("Use requestFormInput for MCP 2026-07-28 or newer");
     }
-    const capabilities = OpenAIFormClientCapabilitiesSchema.safeParse(envelope["io.modelcontextprotocol/clientCapabilities"] ?? server2.server.getClientCapabilities());
+    const capabilities = OpenAIFormClientCapabilitiesSchema.safeParse(envelope["io.modelcontextprotocol/clientCapabilities"] ?? server.server.getClientCapabilities());
     if (!capabilities.success) {
       throw new Error(`The MCP client does not support ${OPENAI_ELICITATION_EXTENSION_ID} form requests`);
     }
@@ -37459,11 +38399,11 @@ function createElicitInputLegacy(server2) {
 }
 
 // node_modules/@openai/mcp-extensions/dist/server/mentions.js
-function createMentions(server2) {
+function createMentions(server) {
   let mentionSearchHandler = null;
   return {
     setHandler: (handler, { searchHint } = {}) => {
-      if (server2.server.transport) {
+      if (server.server.transport) {
         throw new Error("Register mention search before connecting the server.");
       }
       const capability = OpenAIMentionsCapabilitySchema.parse({
@@ -37471,7 +38411,7 @@ function createMentions(server2) {
         ...searchHint !== void 0 && { searchHint }
       });
       if (mentionSearchHandler == null) {
-        server2.registerTool("search_mentions", {
+        server.registerTool("search_mentions", {
           inputSchema: OpenAIMentionSearchParamsSchema,
           outputSchema: OpenAIMentionSearchResultSchema
         }, async (params, context2) => ({
@@ -37479,7 +38419,7 @@ function createMentions(server2) {
           structuredContent: mentionSearchHandler == null ? { items: [] } : await mentionSearchHandler(params, context2)
         }));
       }
-      server2.server.registerCapabilities({
+      server.server.registerCapabilities({
         extensions: { [OPENAI_MENTIONS_CAPABILITY_KEY]: capability },
         experimental: { [OPENAI_MENTIONS_CAPABILITY_KEY]: capability }
       });
@@ -37497,13 +38437,13 @@ var nativeSettingsFieldSchema = external_exports.object({
   oneOf: external_exports.never().optional(),
   allOf: external_exports.never().optional()
 }).refine((field) => field.enum === void 0 || field.type === "string");
-function createSettings(server2) {
+function createSettings(server) {
   const registered = /* @__PURE__ */ Symbol.for("@openai/mcp-extensions/settings/registered");
   return {
     register(options) {
-      if (registered in server2)
+      if (registered in server)
         throw new Error("Settings are already registered on this server.");
-      if (server2.server.transport)
+      if (server.server.transport)
         throw new Error("Register settings before connecting the server.");
       const readTool = NonBlankStringSchema.parse(options.readTool ?? "settings.read");
       const updateTool = NonBlankStringSchema.parse(options.updateTool ?? "settings.update");
@@ -37538,7 +38478,7 @@ function createSettings(server2) {
         }
       }
       const setSchema = external_exports.strictObject(shape).partial().refine((set2) => Object.keys(set2).length > 0, "Set at least one setting.").meta({ minProperties: 1 });
-      const registeredReadTool = server2.registerTool(readTool, {
+      const registeredReadTool = server.registerTool(readTool, {
         inputSchema: external_exports.strictObject({}),
         // Use Core's JSON Schema processors for both Zod and Zod Mini fields.
         outputSchema: toJSONSchema(OpenAISettingsReadResultSchema.safeExtend({ values: valuesSchema })),
@@ -37552,7 +38492,7 @@ function createSettings(server2) {
         }
       }));
       try {
-        server2.registerTool(updateTool, {
+        server.registerTool(updateTool, {
           inputSchema: toJSONSchema(external_exports.strictObject({ set: setSchema }), {
             io: "input"
           }),
@@ -37565,16 +38505,60 @@ function createSettings(server2) {
           }
         }));
         const capability = { readTool, updateTool };
-        server2.server.registerCapabilities({
+        server.server.registerCapabilities({
           extensions: { [OPENAI_SETTINGS_CAPABILITY_KEY]: capability },
           experimental: { [OPENAI_SETTINGS_CAPABILITY_KEY]: capability }
         });
-        Object.defineProperty(server2, registered, { value: true });
+        Object.defineProperty(server, registered, { value: true });
       } catch (error62) {
         registeredReadTool.remove();
         throw error62;
       }
     }
+  };
+}
+
+// node_modules/@openai/mcp-extensions/dist/server/forms/mrtr.js
+var MrtrEnvelopeSchema = external_exports.object({
+  "io.modelcontextprotocol/protocolVersion": external_exports.string().refine((version3) => version3 >= "2026-07-28"),
+  "io.modelcontextprotocol/clientCapabilities": external_exports.object({
+    elicitation: external_exports.object({ form: external_exports.object({}) }),
+    extensions: external_exports.object({
+      "openai/elicitation": external_exports.object({
+        form: external_exports.object({})
+      })
+    })
+  })
+});
+function requestFormInput(context2, params) {
+  if (!MrtrEnvelopeSchema.safeParse(context2.mcpReq.envelope).success) {
+    throw new Error("MRTR requires MCP 2026-07-28 or newer and openai/elicitation form support");
+  }
+  const requestedSchema = requestedFormSchema.parse(params.requestedSchema);
+  const responses = context2.mcpReq.inputResponses;
+  if (responses !== void 0 && Object.hasOwn(responses, params.key)) {
+    const result = OpenAIFormResultSchema.parse(responses[params.key]);
+    return validateFormResult(requestedSchema, result);
+  }
+  return {
+    resultType: "input_required",
+    inputRequests: {
+      [params.key]: {
+        method: "elicitation/create",
+        params: {
+          mode: "form",
+          message: params.message,
+          // Core schemas reject URI arrays and strip extended field metadata.
+          // https://github.com/modelcontextprotocol/typescript-sdk/blob/0b403f0e072eb49e5ee063bba606c492e2fe04f1/packages/core-internal/src/types/types.ts
+          requestedSchema: { type: "object", properties: {} },
+          _meta: {
+            ...params._meta,
+            "openai/elicitation": { requestedSchema }
+          }
+        }
+      }
+    },
+    requestState: params.requestState
   };
 }
 
@@ -38943,7 +39927,7 @@ var createAnalyzer = () => {
 };
 
 // src/server/app-tools.ts
-import { randomBytes } from "node:crypto";
+import { randomBytes as randomBytes2 } from "node:crypto";
 import { constants as constants2 } from "node:fs";
 import { lstat, open as open3, realpath as realpath3, rm as rm2, stat as stat2, writeFile as writeFile2 } from "node:fs/promises";
 import { basename as basename2, dirname as dirname4, extname, isAbsolute as isAbsolute4, join as join4, relative as relative3, resolve as resolve3, sep } from "node:path";
@@ -40020,21 +41004,21 @@ var firstLocalFolder = async (uris) => {
   }
   return null;
 };
-var projectRecorder = (store, threadId) => async (root, source) => {
+var projectRecorder = (store2, threadId) => async (root, source) => {
   if (threadId !== null && source !== "recent" && source !== "client")
-    await store.rememberThread(threadId, root);
+    await store2.rememberThread(threadId, root);
   return { project: await describeProject(root), source };
 };
 var once = (ask) => {
   let answer;
   return () => answer ??= ask();
 };
-var recentRoot = async (store) => (await store.recents())[0]?.root ?? null;
-var fallbackBase = async (store, threadId, clientRoot2) => await store.threadRoot(threadId ?? "") ?? await clientRoot2() ?? await recentRoot(store);
-var explicitBase = async (store, cwd, threadId, clientRoot2) => cwd ?? await fallbackBase(store, threadId, clientRoot2);
-var explicitPath = async (store, explicitRoot, cwd, threadId, clientRoot2) => {
+var recentRoot = async (store2) => (await store2.recents())[0]?.root ?? null;
+var fallbackBase = async (store2, threadId, clientRoot2) => await store2.threadRoot(threadId ?? "") ?? await clientRoot2() ?? await recentRoot(store2);
+var explicitBase = async (store2, cwd, threadId, clientRoot2) => cwd ?? await fallbackBase(store2, threadId, clientRoot2);
+var explicitPath = async (store2, explicitRoot, cwd, threadId, clientRoot2) => {
   const absolute = toLocalPath(explicitRoot);
-  const base = await explicitBase(store, cwd, threadId, clientRoot2);
+  const base = await explicitBase(store2, cwd, threadId, clientRoot2);
   return absolute ?? (base === null ? null : resolve(base, explicitRoot));
 };
 var rootAllowed = async (local, cwd, allowRoot) => cwd === null ? await allowRoot(local) : await isWithinRealDirectory(cwd, local);
@@ -40057,36 +41041,36 @@ var sessionProject = async (threadId, remember) => {
     return remember(await detectProjectRoot(sessionCwd), "thread");
   return null;
 };
-var threadProject = async (store, threadId, remember) => {
+var threadProject = async (store2, threadId, remember) => {
   if (threadId === null) return null;
-  const known = await store.threadRoot(threadId);
+  const known = await store2.threadRoot(threadId);
   if (known !== null && await isDirectory(known)) return remember(known, "thread");
   return sessionProject(threadId, remember);
 };
-var recentProject = async (store, remember) => {
-  const recent = (await store.recents())[0];
+var recentProject = async (store2, remember) => {
+  const recent = (await store2.recents())[0];
   if (recent !== void 0 && await isDirectory(recent.root))
     return remember(recent.root, "recent");
   return null;
 };
 var clientRootProject = async (root, remember) => root === null ? null : remember(root, "client");
-var contextProject = async (store, meta3, cwd, threadId, clientRoot2, remember) => await hostProject(meta3, cwd, remember) ?? await threadProject(store, threadId, remember) ?? await clientRootProject(await clientRoot2(), remember) ?? await recentProject(store, remember);
+var contextProject = async (store2, meta3, cwd, threadId, clientRoot2, remember) => await hostProject(meta3, cwd, remember) ?? await threadProject(store2, threadId, remember) ?? await clientRootProject(await clientRoot2(), remember) ?? await recentProject(store2, remember);
 var hasGrantedFolder = async (cwd, clientRoot2) => cwd !== null || await clientRoot2() !== null;
 var hasExplicitRoot = (root) => root !== void 0 && root.length > 0;
-var requestedProject = async (store, explicitRoot, cwd, threadId, allowRoot, clientRoot2, remember) => {
+var requestedProject = async (store2, explicitRoot, cwd, threadId, allowRoot, clientRoot2, remember) => {
   if (!hasExplicitRoot(explicitRoot)) return void 0;
-  const local = await explicitPath(store, explicitRoot, cwd, threadId, clientRoot2);
+  const local = await explicitPath(store2, explicitRoot, cwd, threadId, clientRoot2);
   const project = await explicitProject(local, cwd, allowRoot, remember);
   if (project !== null) return project;
   return await hasGrantedFolder(cwd, clientRoot2) ? null : void 0;
 };
-var resolveProject = async (store, meta3, explicitRoot, allowRoot = async () => true, askClientRoot = async () => null) => {
+var resolveProject = async (store2, meta3, explicitRoot, allowRoot = async () => true, askClientRoot = async () => null) => {
   const threadId = threadFromMeta(meta3);
-  const remember = projectRecorder(store, threadId);
+  const remember = projectRecorder(store2, threadId);
   const cwd = sandboxCwd(meta3);
   const clientRoot2 = once(askClientRoot);
   const requested = await requestedProject(
-    store,
+    store2,
     explicitRoot,
     cwd,
     threadId,
@@ -40095,7 +41079,7 @@ var resolveProject = async (store, meta3, explicitRoot, allowRoot = async () => 
     remember
   );
   if (requested !== void 0) return requested;
-  return contextProject(store, meta3, cwd, threadId, clientRoot2, remember);
+  return contextProject(store2, meta3, cwd, threadId, clientRoot2, remember);
 };
 
 // src/shared/view-meta.ts
@@ -40126,9 +41110,9 @@ var READ_ONLY = {
   destructiveHint: false,
   openWorldHint: false
 };
-var appFacing = (server2) => ({
-  server: server2.server,
-  registerTool: ((name, config2, callback) => server2.registerTool(
+var appFacing = (server) => ({
+  server: server.server,
+  registerTool: ((name, config2, callback) => server.registerTool(
     name,
     config2,
     (args, extra) => callback(args, withoutSandboxMeta(extra))
@@ -40141,10 +41125,39 @@ var isKnownRoot = async (context2, root) => {
   return (await context2.store.recents()).some((recent) => recent.root === normalized);
 };
 var ROOTS_TIMEOUT_MS = 2e3;
-var clientRoot = async (context2) => {
-  const client = context2.server.server;
-  if (client.getClientCapabilities()?.roots === void 0) return null;
-  return firstLocalFolder(await rootUris(client));
+var ROUNDS_SINCE = "2026-07-28";
+var usesRounds = (context2) => (context2.server.server.getNegotiatedProtocolVersion() ?? "") >= ROUNDS_SINCE;
+var clientCapabilities = (context2, extra) => {
+  if (!usesRounds(context2)) return context2.server.server.getClientCapabilities();
+  const envelope = extra.mcpReq.envelope;
+  return envelope?.[CLIENT_CAPABILITIES_META_KEY];
+};
+var ROOTS_KEY = "roots";
+var RootsRequired = class extends Error {
+};
+var clientRoot = async (context2, extra) => {
+  if (clientCapabilities(context2, extra)?.roots === void 0) return null;
+  return firstLocalFolder(
+    usesRounds(context2) ? answeredRoots(extra) : await rootUris(context2.server.server)
+  );
+};
+var answeredRoots = (extra) => {
+  const { inputResponses } = extra.mcpReq;
+  if (inputResponses === void 0) throw new RootsRequired();
+  const answer = inputResponse(inputResponses, ROOTS_KEY);
+  if (answer.kind !== "roots") return [];
+  return answer.roots.flatMap((root) => typeof root?.uri === "string" ? [root.uri] : []);
+};
+var answerWithRoots = (server) => {
+  const register = server.registerTool.bind(server);
+  server.registerTool = ((name, config2, callback) => register(name, config2, async (...args) => {
+    try {
+      return await callback(...args);
+    } catch (error62) {
+      if (!(error62 instanceof RootsRequired)) throw error62;
+      return inputRequired({ inputRequests: { [ROOTS_KEY]: inputRequired.listRoots() } });
+    }
+  }));
 };
 var rootUris = async (client) => {
   try {
@@ -40542,7 +41555,7 @@ var resolveCallProject = (context2, extra, root, trusted) => resolveProject(
   extra.mcpReq._meta,
   root,
   rootPolicy(context2, trusted),
-  () => clientRoot(context2)
+  () => clientRoot(context2, extra)
 );
 var pickerResult = async (context2, reason, open4 = "dashboard") => {
   const recents = await context2.store.recents();
@@ -40671,8 +41684,8 @@ var findFinding = async (context2, extra, id, root) => {
   return finding === void 0 ? null : { project: resolved.project, finding };
 };
 var registerTools = (context2) => {
-  const { server: server2 } = context2;
-  const app = appFacing(server2);
+  const { server } = context2;
+  const app = appFacing(server);
   app.registerTool(
     "fallow_dashboard",
     {
@@ -40738,7 +41751,7 @@ var registerTools = (context2) => {
       `Opened ${file2.name} in the SARIF viewer.`
     )
   );
-  server2.registerTool(
+  server.registerTool(
     "fallow_analyze",
     {
       title: "Analyze code health",
@@ -40765,7 +41778,7 @@ var registerTools = (context2) => {
       trusted: sandboxFromMeta(extra.mcpReq._meta) !== null
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "fallow_audit",
     {
       title: "Audit this branch",
@@ -40780,7 +41793,7 @@ var registerTools = (context2) => {
     },
     async ({ path, base }, extra) => openAudit(context2, extra, { root: path, base, trusted: sandboxFromMeta(extra.mcpReq._meta) !== null })
   );
-  server2.registerTool(
+  server.registerTool(
     "fallow_impact",
     {
       title: "Fallow Impact",
@@ -40838,7 +41851,7 @@ var registerTools = (context2) => {
         extra.mcpReq._meta,
         void 0,
         void 0,
-        () => clientRoot(context2)
+        () => clientRoot(context2, extra)
       );
       const settings = await context2.store.settings();
       const root = resolved?.project.root ?? process.cwd();
@@ -40919,8 +41932,8 @@ var reportedFile = (context2, root, path) => (context2.analyzer.latest(resolve3(
 var explainCache = /* @__PURE__ */ new Map();
 var schemaCache = null;
 var registerAppTools = (context2) => {
-  const { server: server2 } = context2;
-  const app = appFacing(server2);
+  const { server } = context2;
+  const app = appFacing(server);
   app.registerTool(
     "fallow_app_run",
     {
@@ -41121,7 +42134,7 @@ var registerAppTools = (context2) => {
       const settings = await context2.store.settings();
       const draft = join4(
         folder,
-        `.fallowrc.preview-${randomBytes(4).toString("hex")}${extname(opened) || ".json"}`
+        `.fallowrc.preview-${randomBytes2(4).toString("hex")}${extname(opened) || ".json"}`
       );
       try {
         await writeFile2(draft, text2, { encoding: "utf8", flag: "wx" });
@@ -41185,12 +42198,34 @@ var REPORT_TEMPLATE = "fallow://project/{key}/report";
 var FORM_TIMEOUT_MS = 10 * 60 * 1e3;
 var MAX_FINDING_OPTIONS = 40;
 var DEFAULT_SELECTED = 8;
-var supportsForms = (context2) => {
-  const capabilities = context2.server.server.getClientCapabilities();
-  return capabilities?.extensions?.["openai/elicitation"] !== void 0;
+var supportsForms = (context2, extra) => {
+  const capabilities = clientCapabilities(context2, extra);
+  const extended2 = capabilities?.extensions?.["openai/elicitation"] !== void 0;
+  return extended2 && (!usesRounds(context2) || capabilities?.elicitation?.form !== void 0);
 };
 var FORM_NOT_SHOWN_MS = 1e3;
-var elicit = async (context2, extra, message, requestedSchema) => {
+var formCall = (context2, extra, tool) => {
+  const state = extra.mcpReq.requestState();
+  return {
+    context: context2,
+    extra,
+    tool,
+    receivedAt: Date.now(),
+    state: state?.tool === tool ? state : null
+  };
+};
+var elicit = async (call, form) => usesRounds(call.context) ? elicitInRounds(call, form) : { kind: "answered", outcome: await elicitDuringCall(call, form) };
+var elicitInRounds = async ({ extra, tool, receivedAt, state }, { key, message, requestedSchema, cleanup }) => {
+  const requestState = await formStates.mint({ tool, askedAt: Date.now(), cleanup });
+  const result = requestFormInput(extra, { key, message, requestedSchema, requestState });
+  if (isInputRequiredResult(result)) return { kind: "ask", result };
+  const elapsed = state === null ? Number.POSITIVE_INFINITY : receivedAt - state.askedAt;
+  return {
+    kind: "answered",
+    outcome: { result, notShown: result.action !== "accept" && elapsed < FORM_NOT_SHOWN_MS }
+  };
+};
+var elicitDuringCall = async ({ context: context2, extra }, { message, requestedSchema }) => {
   const started = Date.now();
   const result = await createElicitInputLegacy(context2.server)(
     extra,
@@ -41335,7 +42370,7 @@ var groupFindings = (findings) => {
   }
   return byCategory;
 };
-var cleanupAvailability = (context2, project, byCategory) => {
+var cleanupAvailability = ({ context: context2, extra }, project, byCategory) => {
   if (byCategory.size === 0) {
     return {
       content: [
@@ -41344,7 +42379,7 @@ var cleanupAvailability = (context2, project, byCategory) => {
       structuredContent: { project, findings: [] }
     };
   }
-  if (supportsForms(context2)) return null;
+  if (supportsForms(context2, extra)) return null;
   return {
     content: [
       {
@@ -41361,48 +42396,58 @@ var cleanupAvailability = (context2, project, byCategory) => {
     }
   };
 };
-var prepareCleanup = async (context2, visibility, path, extra) => {
+var cleanupProject = async ({ context: context2, extra, state }, visibility, path) => {
+  if (state?.cleanup != null) return describeProject(state.cleanup.root);
   const resolved = await resolveProject(
     context2.store,
     extra.mcpReq._meta,
     path,
     // A folder argument counts only from the model, and only with a Codex sandbox.
     rootPolicy(context2, visibility.includes("model") && sandboxFromMeta(extra.mcpReq._meta) !== null),
-    () => clientRoot(context2)
+    () => clientRoot(context2, extra)
   );
-  if (resolved === null) {
+  return resolved?.project ?? null;
+};
+var shownAnalysis = ({ context: context2, state }) => {
+  if (state?.cleanup == null) return null;
+  const latest = context2.analyzer.latest(state.cleanup.root);
+  if (latest?.report.analyzedAt !== state.cleanup.analyzedAt) return null;
+  return { ok: true, report: latest.report, findings: latest.findings };
+};
+var prepareCleanup = async (call, visibility, path) => {
+  const { context: context2, extra } = call;
+  const project = await cleanupProject(call, visibility, path);
+  if (project === null) {
     return {
       ok: false,
       result: await pickerResult(context2, "Fallow does not know which project to clean up yet.")
     };
   }
-  const { project } = resolved;
-  const settings = await context2.store.settings();
-  const analysis = await context2.analyzer.analyze({
+  const analysis = shownAnalysis(call) ?? await context2.analyzer.analyze({
     project,
-    settings,
+    settings: await context2.store.settings(),
     sandbox: sandboxFor(extra.mcpReq._meta)
   });
   if (!analysis.ok) return { ok: false, result: problemResult(analysis.problem, project) };
   const byCategory = groupFindings(analysis.findings);
-  const unavailable = cleanupAvailability(context2, project, byCategory);
-  return cleanupPreparation(project, byCategory, unavailable);
+  const unavailable = cleanupAvailability(call, project, byCategory);
+  return unavailable === null ? { ok: true, project, byCategory, analyzedAt: analysis.report.analyzedAt } : { ok: false, result: unavailable };
 };
-var cleanupPreparation = (project, byCategory, unavailable) => {
-  return unavailable === null ? { ok: true, project, byCategory } : { ok: false, result: unavailable };
-};
-var chooseCategory = async (context2, extra, project, byCategory, category) => {
-  if (category !== void 0) return { ok: true, focus: category };
-  const outcome = await elicit(
-    context2,
-    extra,
-    `What should Codex clean up first in ${project.name}?`,
-    categoryForm(byCategory)
-  );
-  if (outcome.result.action !== "accept") {
-    return { ok: false, result: declined(outcome, project, byCategory) };
+var chooseCategory = async (call, { project, byCategory, analyzedAt }, category) => {
+  const known = category ?? call.state?.cleanup?.focus ?? null;
+  if (known !== null) return { ok: true, focus: known };
+  const step = await elicit(call, {
+    key: "category",
+    message: `What should Codex clean up first in ${project.name}?`,
+    requestedSchema: categoryForm(byCategory),
+    cleanup: { root: project.root, analyzedAt, focus: null }
+  });
+  if (step.kind === "ask") return { ok: false, result: step.result };
+  const { result } = step.outcome;
+  if (result.action !== "accept") {
+    return { ok: false, result: declined(step.outcome, project, byCategory) };
   }
-  return { ok: true, focus: String(outcome.result.content["focus"]) };
+  return { ok: true, focus: String(result.content["focus"]) };
 };
 var selectedFindings = (project, candidates, value) => {
   const chosen = new Set((Array.isArray(value) ? value : [value]).map(String));
@@ -41432,7 +42477,7 @@ var selectionResult = (project, focus, candidates, answer) => {
     }
   };
 };
-var chooseFindings = async (context2, extra, project, byCategory, focus) => {
+var chooseFindings = async (call, { project, byCategory, analyzedAt }, focus) => {
   const candidates = byCategory.get(focus) ?? [];
   if (candidates.length === 0) {
     return {
@@ -41445,14 +42490,16 @@ var chooseFindings = async (context2, extra, project, byCategory, focus) => {
       structuredContent: { project, category: focus, findings: [] }
     };
   }
-  const outcome = await elicit(
-    context2,
-    extra,
-    `Choose the ${CATEGORY_TITLES[focus].toLowerCase()} findings to clean up. Open a finding to see its code.`,
-    findingsForm(project, candidates)
-  );
-  if (outcome.result.action !== "accept") return declined(outcome, project, byCategory);
-  return selectionResult(project, focus, candidates, outcome.result);
+  const step = await elicit(call, {
+    key: "findings",
+    message: `Choose the ${CATEGORY_TITLES[focus].toLowerCase()} findings to clean up. Open a finding to see its code.`,
+    requestedSchema: findingsForm(project, candidates),
+    cleanup: { root: project.root, analyzedAt, focus }
+  });
+  if (step.kind === "ask") return step.result;
+  const { result } = step.outcome;
+  if (result.action !== "accept") return declined(step.outcome, project, byCategory);
+  return selectionResult(project, focus, candidates, result);
 };
 var OPENERS = {
   dashboard: (context2, extra, root) => openDashboard(context2, extra, { root, waitMs: 1500, trusted: true }),
@@ -41460,8 +42507,8 @@ var OPENERS = {
   impact: (context2, extra, root) => openImpact(context2, extra, { root, trusted: true })
 };
 var registerForms = (context2) => {
-  const { server: server2 } = context2;
-  const app = appFacing(server2);
+  const { server } = context2;
+  const app = appFacing(server);
   const registerPlanner = (register, name, visibility) => {
     register.registerTool(
       name,
@@ -41484,16 +42531,16 @@ var registerForms = (context2) => {
         _meta: { ui: { visibility } }
       },
       async ({ path, category }, extra) => {
-        const prepared = await prepareCleanup(context2, visibility, path, extra);
+        const call = formCall(context2, extra, name);
+        const prepared = await prepareCleanup(call, visibility, path);
         if (!prepared.ok) return prepared.result;
-        const { project, byCategory } = prepared;
-        const focused = await chooseCategory(context2, extra, project, byCategory, category);
+        const focused = await chooseCategory(call, prepared, category);
         if (!focused.ok) return focused.result;
-        return chooseFindings(context2, extra, project, byCategory, focused.focus);
+        return chooseFindings(call, prepared, focused.focus);
       }
     );
   };
-  registerPlanner(server2, "fallow_plan_cleanup", ["model"]);
+  registerPlanner(server, "fallow_plan_cleanup", ["model"]);
   registerPlanner(app, "fallow_app_plan_cleanup", ["app"]);
   app.registerTool(
     "fallow_app_choose_project",
@@ -41505,7 +42552,7 @@ var registerForms = (context2) => {
       _meta: uiMeta(context2, { visibility: ["app"] })
     },
     async ({ open: open4 }, extra) => {
-      if (!supportsForms(context2))
+      if (!supportsForms(context2, extra))
         return pickerResult(context2, "Pick a recent project, or open a folder in a Codex thread.", open4);
       const recents = await context2.store.recents();
       const options = recents.map((recent) => ({
@@ -41514,11 +42561,11 @@ var registerForms = (context2) => {
         title: recent.grade === null ? recent.name : `${recent.name} (grade ${recent.grade})`,
         description: recent.root
       }));
-      const outcome = await elicit(
-        context2,
-        extra,
-        "Choose a JavaScript or TypeScript project for Fallow.",
-        {
+      const step = await elicit(formCall(context2, extra, "fallow_app_choose_project"), {
+        key: "project",
+        message: "Choose a JavaScript or TypeScript project for Fallow.",
+        cleanup: null,
+        requestedSchema: {
           type: "object",
           required: ["project"],
           properties: {
@@ -41531,7 +42578,9 @@ var registerForms = (context2) => {
             }
           }
         }
-      );
+      });
+      if (step.kind === "ask") return step.result;
+      const { outcome } = step;
       const form = outcome.result;
       if (form.action !== "accept") {
         return pickerResult(
@@ -41635,8 +42684,8 @@ var markdown = (uri2, text2) => ({
   contents: [{ uri: uri2.href, mimeType: MARKDOWN, text: text2 }]
 });
 var variable = (value) => decodeURIComponent(Array.isArray(value) ? value[0] ?? "" : value ?? "");
-var mentionRegistrar = (server2) => {
-  const app = appFacing(server2);
+var mentionRegistrar = (server) => {
+  const app = appFacing(server);
   return {
     server: app.server,
     registerTool: ((name, config2, callback) => {
@@ -41655,14 +42704,14 @@ var mentionRegistrar = (server2) => {
   };
 };
 var registerMentions = (context2) => {
-  const { server: server2 } = context2;
-  createMentions(mentionRegistrar(server2)).setHandler(async ({ query }, extra) => {
+  const { server } = context2;
+  createMentions(mentionRegistrar(server)).setHandler(async ({ query }, extra) => {
     const resolved = await resolveProject(
       context2.store,
       extra.mcpReq._meta,
       void 0,
       void 0,
-      () => clientRoot(context2)
+      () => clientRoot(context2, extra)
     );
     if (resolved === null) return { items: [] };
     const findings = await projectFindings(context2, resolved.project, extra, MENTION_WAIT_MS);
@@ -41675,7 +42724,7 @@ var registerMentions = (context2) => {
     );
     return { items: [...groups, ...ranked].slice(0, MAX_ITEMS) };
   });
-  server2.registerResource(
+  server.registerResource(
     "fallow-finding",
     new ResourceTemplate(FINDING_TEMPLATE, { list: void 0 }),
     { title: "Fallow finding", mimeType: MARKDOWN },
@@ -41694,7 +42743,7 @@ Fallow no longer reports \`${id}\` in ${project.name}. The code may have changed
       );
     }
   );
-  server2.registerResource(
+  server.registerResource(
     "fallow-rule",
     new ResourceTemplate(RULE_TEMPLATE, { list: void 0 }),
     { title: "Fallow findings of one rule", mimeType: MARKDOWN },
@@ -41720,7 +42769,7 @@ Fallow no longer reports \`${id}\` in ${project.name}. The code may have changed
       return markdown(uri2, lines.join("\n"));
     }
   );
-  server2.registerResource(
+  server.registerResource(
     "fallow-report",
     new ResourceTemplate(REPORT_TEMPLATE, { list: void 0 }),
     { title: "Fallow report", mimeType: MARKDOWN },
@@ -41815,10 +42864,10 @@ var registerSettings = (context2) => {
     update: (set2) => context2.store.updateSettings(set2)
   });
 };
-var registerFallowApp = (server2, store, html2) => {
+var registerFallowApp = (server, store2, html2) => {
   const uiUri = `ui://fallow/app-${createHash("sha256").update(html2).digest("hex").slice(0, 12)}.html`;
-  const context2 = { server: server2, store, analyzer: createAnalyzer(), uiUri };
-  server2.registerResource(
+  const context2 = { server, store: store2, analyzer: createAnalyzer(), uiUri };
+  server.registerResource(
     "fallow-app",
     uiUri,
     { title: "Fallow", mimeType: L },
@@ -41839,6 +42888,7 @@ var registerFallowApp = (server2, store, html2) => {
       ]
     })
   );
+  answerWithRoots(server);
   registerTools(context2);
   registerAppTools(context2);
   registerForms(context2);
@@ -41859,21 +42909,25 @@ var [html, version2] = await Promise.all([
   readFile3(new URL("./app.html", import.meta.url), "utf8"),
   pluginVersion()
 ]);
-var server = new McpServer(
-  {
-    name: "fallow-app",
-    title: "Fallow",
-    version: version2,
-    icons: [SERVER_ICON],
-    websiteUrl: "https://fallow.tools"
-  },
-  {
-    capabilities: {
-      // Codex then sends the sandbox state and the working directory of the thread on model tool calls.
-      experimental: { "codex/sandbox-state-meta": {} }
+var store = createStateStore();
+serveStdio(() => {
+  const server = new McpServer(
+    {
+      name: "fallow-app",
+      title: "Fallow",
+      version: version2,
+      icons: [SERVER_ICON],
+      websiteUrl: "https://fallow.tools"
     },
-    instructions: "Fallow analyzes TypeScript and JavaScript projects for dead code, unused dependencies, duplication, complexity and architecture problems. Use fallow_analyze for code health questions, fallow_audit before a commit or pull request, fallow_impact when the user asks for their Fallow impact, and fallow_plan_cleanup when the user wants to clean up. These tools show the user a card; the same command in a shell does not. Verify a finding with its verify command before you delete code."
-  }
-);
-registerFallowApp(server, createStateStore(), html);
-await server.connect(new StdioServerTransport());
+    {
+      capabilities: {
+        // Codex then sends the sandbox state and the working directory of the thread on model tool calls.
+        experimental: { "codex/sandbox-state-meta": {} }
+      },
+      requestState: { verify: formStates.verify },
+      instructions: "Fallow analyzes TypeScript and JavaScript projects for dead code, unused dependencies, duplication, complexity and architecture problems. Use fallow_analyze for code health questions, fallow_audit before a commit or pull request, fallow_impact when the user asks for their Fallow impact, and fallow_plan_cleanup when the user wants to clean up. These tools show the user a card; the same command in a shell does not. Verify a finding with its verify command before you delete code."
+    }
+  );
+  registerFallowApp(server, store, html);
+  return server;
+});

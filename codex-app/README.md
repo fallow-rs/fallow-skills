@@ -39,7 +39,7 @@ machine. It sends no code anywhere.
 | Extension                                                                                                  | Where                                                                                                                                                       |
 | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Global entrypoint](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#global-entrypoint)     | `fallow_dashboard`.                                                                                                                                         |
-| [Deep links](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#deep-links)                   | `codex://plugins/fallow@fallow-skills/app/fallow_dashboard?path=%2Ffindings%3Fcategory%3Ddead-code` opens the dead code findings. `/finding/<id>` and `/insights` work too. |
+| [Deep links](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#deep-links)                   | `codex://plugins/fallow@fallow-skills/app/fallow_dashboard?path=%2Ffindings%3Fcategory%3Ddead-code` opens the dead code findings. `/finding/<id>` and `/insights` work too. The app follows `openai/notifications/navigate`, and host context updates on hosts that send no notification. |
 | [Thread entrypoint](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#thread-entrypoint)     | `fallow_code_health`, titled **Code Health**.                                                                                                              |
 | [File entrypoints](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#file-extension-entrypoint) | `fallow_open_config` for `.fallowrc.json` and `.fallowrc.jsonc`, `fallow_open_sarif` for `.sarif`.                                                     |
 | Resource reads, writes and subscriptions                                                                   | The config editor reads with `representation: "text"`, saves with `ifMatch` and handles `conflict` and `too-large`, and reloads when the file changes. |
@@ -51,7 +51,7 @@ machine. It sends no code anywhere.
 | [Messages](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#uimessage-extensions)           | **Fix with Codex** sends titled items; **New chat** uses `target: "new"` on the desktop.                                                                 |
 | [Opening local files](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#opening-local-files) | **Open file** on a finding, a file group or a SARIF result.                                                                                              |
 | [Composer mentions](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#composer-at-mentions)  | Findings and rule groups as `fallow://` resources with category icons.                                                                                   |
-| [Form elicitation](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#openai-form-elicitation) | Thumbnails, option descriptions, explicit multi-select of resources with previews, suggested values, and a directory picker for projects.              |
+| [Form elicitation](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#openai-form-elicitation) | Thumbnails, option descriptions, explicit multi-select of resources with previews, suggested values, and a directory picker for projects. MCP `2026-07-28` uses `requestFormInput`; MCP `2025-11-25` uses `openai/elicitation/create`. |
 | Shared styles                                                                                              | `@openai/mcp-extensions/app/styles.css` and the host style variables, so the app follows the Codex theme.                                               |
 
 Two Codex host features matter as much as the extensions:
@@ -80,6 +80,15 @@ Codex gives the model the `structuredContent` of a tool result and drops
 the model (score, totals, the top findings with verify commands), and the full
 view for the app travels in `_meta["fallow/view"]`, which the model does not
 read.
+
+## Protocol versions
+
+The first message of the client selects the MCP version of the connection:
+
+- **`2025-11-25`**: the server sends the form, or `roots/list`, while the tool call waits.
+- **`2026-07-28`**: the tool returns `input_required`. The client shows the form and calls the tool
+  again with the answer. `src/server/form-state.ts` signs the state between these calls, because it
+  names the project root. The key exists only in the server process.
 
 ## Known host behavior
 

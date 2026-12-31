@@ -1,5 +1,12 @@
 import { isAbsolute, resolve } from "node:path";
-import type { McpServer } from "@modelcontextprotocol/server";
+import {
+  CLIENT_CAPABILITIES_META_KEY,
+  inputRequired,
+  inputResponse,
+  type ClientCapabilities,
+  type InputRequiredResult,
+  type McpServer,
+} from "@modelcontextprotocol/server";
 import { firstLocalFolder, withoutSandboxMeta } from "./project.ts";
 import type { CallToolResult, ServerContext as RequestContext } from "@modelcontextprotocol/server";
 import type { FallowProblem, ProjectRef } from "../../../agent-view/src/contracts.ts";
@@ -91,14 +98,67 @@ export const isKnownRoot = async (
 
 const ROOTS_TIMEOUT_MS = 2000;
 
+/** The first protocol version without server requests: a tool returns `input_required` instead. */
+const ROUNDS_SINCE = "2026-07-28";
+
+/** True when the client answers forms and roots in a new request, not during the call. */
+export const usesRounds = (context: ServerContext): boolean =>
+  (context.server.server.getNegotiatedProtocolVersion() ?? "") >= ROUNDS_SINCE;
+
+/** The capabilities of the client. Since 2026-07-28 each request carries them; before, `initialize` did. */
+export const clientCapabilities = (
+  context: ServerContext,
+  extra: Extra,
+): ClientCapabilities | undefined => {
+  if (!usesRounds(context)) return context.server.server.getClientCapabilities();
+  // The SDK checked the envelope before it called the tool, but its public type has no keys.
+  const envelope = extra.mcpReq.envelope as Record<string, unknown> | undefined;
+  return envelope?.[CLIENT_CAPABILITIES_META_KEY] as ClientCapabilities | undefined;
+};
+
+const ROOTS_KEY = "roots";
+
+/** Leaves a tool call that needs the client roots first. `answerWithRoots` turns it into a request. */
+class RootsRequired extends Error {}
+
 /**
  * The first local folder root of the MCP client, for hosts other than Codex. The host sends its roots
  * itself, so the app iframe cannot forge them. Returns null when the client declares no roots.
  */
-export const clientRoot = async (context: ServerContext): Promise<string | null> => {
-  const client = context.server.server;
-  if (client.getClientCapabilities()?.roots === undefined) return null;
-  return firstLocalFolder(await rootUris(client));
+export const clientRoot = async (context: ServerContext, extra: Extra): Promise<string | null> => {
+  if (clientCapabilities(context, extra)?.roots === undefined) return null;
+  return firstLocalFolder(
+    usesRounds(context) ? answeredRoots(extra) : await rootUris(context.server.server),
+  );
+};
+
+const answeredRoots = (extra: Extra): string[] => {
+  const { inputResponses } = extra.mcpReq;
+  // Only the first request asks. A later round that answers a form must not lose that answer.
+  if (inputResponses === undefined) throw new RootsRequired();
+  const answer = inputResponse(inputResponses, ROOTS_KEY);
+  if (answer.kind !== "roots") return [];
+  return answer.roots.flatMap((root) => (typeof root?.uri === "string" ? [root.uri] : []));
+};
+
+type ToolCall = (...args: unknown[]) => Promise<CallToolResult | InputRequiredResult>;
+
+/** Makes every tool of the server ask the client for its roots when `clientRoot` needs them. */
+export const answerWithRoots = (server: McpServer): void => {
+  const register = server.registerTool.bind(server) as unknown as (
+    name: string,
+    config: unknown,
+    callback: ToolCall,
+  ) => unknown;
+  server.registerTool = ((name: string, config: unknown, callback: ToolCall) =>
+    register(name, config, async (...args) => {
+      try {
+        return await callback(...args);
+      } catch (error) {
+        if (!(error instanceof RootsRequired)) throw error;
+        return inputRequired({ inputRequests: { [ROOTS_KEY]: inputRequired.listRoots() } });
+      }
+    })) as unknown as McpServer["registerTool"];
 };
 
 const rootUris = async (client: McpServer["server"]): Promise<string[]> => {
