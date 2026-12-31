@@ -193,10 +193,11 @@ test("a pass verdict allows the commit", { skip }, () => {
 });
 
 for (const verdict of ["pass", "warn"]) {
-  test(`a failed gate blocks the commit when the verdict is ${verdict}`, { skip }, () => {
+  // The audit exits 2 when a gate failed and one comparison is not complete.
+  for (const fallowExit of [1, 2]) test(`a failed gate blocks the commit when the verdict is ${verdict} and the exit code is ${fallowExit}`, { skip }, () => {
     const fixture = makeCase({
       fallowJson: { verdict },
-      fallowExit: 1,
+      fallowExit,
       fallowStderr: "[X] Guardrail-weakening gate failed: 1 signal.\n  src/a.ts: suppression-added: \u001b[31mfallow-ignore added\nNote: this change weakens 1 check\n  src/b.ts: test-weakened",
     });
     const result = runGate(fixture, "git commit -m 'change'");

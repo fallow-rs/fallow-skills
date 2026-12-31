@@ -2147,8 +2147,8 @@ audit_lines() {
 }
 
 # Audits the work tree ($1 is `tree`) or the staged content (`index`) in the
-# current directory. Returns 2 when fallow audit returns verdict fail or exits 1
-# with a report, else 0.
+# current directory. Returns 2 when fallow audit returns verdict fail or when a
+# gate failed, else 0.
 audit_view() {
   local view="$1" status verdict is_error msg err_line
   local -a args=(audit --format json --quiet --explain --gate-marker agent)
@@ -2165,9 +2165,18 @@ audit_view() {
 
   # A gate of the audit can fail while the verdict is `pass` or `warn`: the
   # weakening gate and the baseline growth gate do not change the verdict. The
-  # audit then exits 1 with a complete report.
+  # audit then exits 1 with a complete report. It exits 2 when a gate failed
+  # and one comparison of that gate is not complete. An exit 2 without a failed
+  # gate is an error of the run.
+  local blocked=0
   case "$verdict:$is_error:$status" in
-    fail:* | pass:false:1 | warn:false:1)
+    fail:* | pass:false:1 | warn:false:1) blocked=1 ;;
+    pass:false:2 | warn:false:2)
+      if grep -q ' gate failed: ' "$TMP_ERR"; then blocked=1; fi
+      ;;
+  esac
+  case "$blocked" in
+    1)
       [ "$view" != index ] || echo "$GATE_INDEX_NOTE" >&2
       echo "fallow plugin gate: blocked by fallow ${version:-unknown} at $runner_desc in $PWD" >&2
       if [ "$verdict" != fail ] || grep -q ' gate failed: ' "$TMP_ERR"; then
