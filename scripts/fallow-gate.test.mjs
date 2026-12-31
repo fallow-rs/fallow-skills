@@ -49,6 +49,7 @@ const gitInit = (dir) => {
 const makeCase = ({
   fallowJson = null,
   fallowExit = 0,
+  fallowStderr = "",
   version = "9.9.9",
   tools = HOST_TOOLS,
   optIn = true,
@@ -75,6 +76,9 @@ const makeCase = ({
         `cat <<'JSON'`,
         JSON.stringify(fallowJson),
         "JSON",
+        `cat >&2 <<'STDERR'`,
+        fallowStderr,
+        "STDERR",
         `exit ${fallowExit}`,
         "",
       ].join("\n"),
@@ -186,6 +190,31 @@ test("a pass verdict allows the commit", { skip }, () => {
   const result = runGate(fixture, "git commit -m 'change'");
   assert.equal(result.status, 0);
   assert.equal(auditCalls(fixture).length, 1);
+});
+
+for (const verdict of ["pass", "warn"]) {
+  test(`a failed gate blocks the commit when the verdict is ${verdict}`, { skip }, () => {
+    const fixture = makeCase({
+      fallowJson: { verdict },
+      fallowExit: 1,
+      fallowStderr: "[X] Guardrail-weakening gate failed: 1 signal.\n  src/a.ts: suppression-added: fallow-ignore added",
+    });
+    const result = runGate(fixture, "git commit -m 'change'");
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /src\/a\.ts: suppression-added/);
+    assert.doesNotMatch(result.stderr, /skipping/);
+  });
+}
+
+test("a signal without a gate allows the commit and reaches stderr", { skip }, () => {
+  const fixture = makeCase({
+    fallowJson: { verdict: "pass" },
+    fallowStderr: "other text\nNote: this change weakens 1 check\n  src/a.ts: test-weakened\nNote: this change adds 1 entry\n  base.json\nother text",
+  });
+  const result = runGate(fixture, "git commit -m 'change'");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /src\/a\.ts: test-weakened\nNote: this change adds 1 entry\n {2}base\.json\n/);
+  assert.doesNotMatch(result.stderr, /other text/);
 });
 
 test("a runtime error fails open", { skip }, () => {
