@@ -42187,6 +42187,7 @@ var registerAppTools = (context2) => {
 };
 
 // src/server/forms.ts
+import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
 // src/server/uris.ts
@@ -42209,7 +42210,7 @@ var MAX_FINDING_OPTIONS = 40;
 var DEFAULT_SELECTED = 8;
 var supportsForms = (context2, extra) => {
   const capabilities = clientCapabilities(context2, extra);
-  const extended2 = capabilities?.extensions?.["openai/elicitation"] !== void 0;
+  const extended2 = capabilities?.extensions?.["openai/elicitation"]?.["form"] !== void 0;
   return extended2 && (!usesRounds(context2) || capabilities?.elicitation?.form !== void 0);
 };
 var FORM_NOT_SHOWN_MS = 1e3;
@@ -42419,14 +42420,17 @@ var cleanupProject = async ({ context: context2, extra, state }, visibility, pat
   );
   return resolved?.project ?? null;
 };
-var shownAnalysis = ({ context: context2, state }) => {
-  if (state?.cleanup == null) return null;
-  const latest = context2.analyzer.latest(state.cleanup.root);
-  if (latest?.report.analyzedAt !== state.cleanup.analyzedAt) return null;
-  return { ok: true, report: latest.report, findings: latest.findings };
+var MAX_OPEN_CLEANUPS = 20;
+var openCleanups = /* @__PURE__ */ new Map();
+var keepOpen = (analysis) => {
+  const id = randomUUID();
+  openCleanups.set(id, analysis);
+  const oldest = openCleanups.keys().next().value;
+  if (openCleanups.size > MAX_OPEN_CLEANUPS && oldest !== void 0) openCleanups.delete(oldest);
+  return id;
 };
 var prepareCleanup = async (call, visibility, path) => {
-  const { context: context2, extra } = call;
+  const { context: context2, extra, state } = call;
   const project = await cleanupProject(call, visibility, path);
   if (project === null) {
     return {
@@ -42434,7 +42438,8 @@ var prepareCleanup = async (call, visibility, path) => {
       result: await pickerResult(context2, "Fallow does not know which project to clean up yet.")
     };
   }
-  const analysis = shownAnalysis(call) ?? await context2.analyzer.analyze({
+  const openId = state?.cleanup?.analysisId;
+  const analysis = (openId === void 0 ? void 0 : openCleanups.get(openId)) ?? await context2.analyzer.analyze({
     project,
     settings: await context2.store.settings(),
     sandbox: sandboxFor(extra.mcpReq._meta)
@@ -42442,16 +42447,18 @@ var prepareCleanup = async (call, visibility, path) => {
   if (!analysis.ok) return { ok: false, result: problemResult(analysis.problem, project) };
   const byCategory = groupFindings(analysis.findings);
   const unavailable = cleanupAvailability(call, project, byCategory);
-  return unavailable === null ? { ok: true, project, byCategory, analyzedAt: analysis.report.analyzedAt } : { ok: false, result: unavailable };
+  if (unavailable !== null) return { ok: false, result: unavailable };
+  const open4 = openId !== void 0 && openCleanups.has(openId);
+  return { ok: true, project, byCategory, analysisId: open4 ? openId : keepOpen(analysis) };
 };
-var chooseCategory = async (call, { project, byCategory, analyzedAt }, category) => {
+var chooseCategory = async (call, { project, byCategory, analysisId }, category) => {
   const known = category ?? call.state?.cleanup?.focus ?? null;
   if (known !== null) return { ok: true, focus: known };
   const step = await elicit(call, {
     key: "category",
     message: `What should Codex clean up first in ${project.name}?`,
     requestedSchema: categoryForm(byCategory),
-    cleanup: { root: project.root, analyzedAt, focus: null }
+    cleanup: { root: project.root, analysisId, focus: null }
   });
   if (step.kind === "ask") return { ok: false, result: step.result };
   const { result } = step.outcome;
@@ -42488,7 +42495,7 @@ var selectionResult = (project, focus, candidates, answer) => {
     }
   };
 };
-var chooseFindings = async (call, { project, byCategory, analyzedAt }, focus) => {
+var chooseFindings = async (call, { project, byCategory, analysisId }, focus) => {
   const candidates = byCategory.get(focus) ?? [];
   if (candidates.length === 0) {
     return {
@@ -42505,7 +42512,7 @@ var chooseFindings = async (call, { project, byCategory, analyzedAt }, focus) =>
     key: "findings",
     message: `Choose the ${CATEGORY_TITLES[focus].toLowerCase()} findings to clean up. Open a finding to see its code.`,
     requestedSchema: findingsForm(project, candidates),
-    cleanup: { root: project.root, analyzedAt, focus }
+    cleanup: { root: project.root, analysisId, focus }
   });
   if (step.kind === "ask") return step.result;
   const { result } = step.outcome;
@@ -42600,7 +42607,7 @@ var registerForms = (context2) => {
           open4
         );
       }
-      const root = toLocalPath(String(form.content["project"]));
+      const root = await firstLocalFolder([String(form.content["project"])]);
       if (root === null)
         return pickerResult(
           context2,

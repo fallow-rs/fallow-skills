@@ -48,3 +48,14 @@ export const parseRoute = (url: string | null): Route => {
   if (segments[0] === "insights") return { ...fallback, tab: "insights" };
   return fallback;
 };
+
+/** The link that `parseRoute` reads back as the same route. */
+export const routeUrl = ({ tab, category, query, findingId }: Route): string => {
+  if (tab === "overview") return "/";
+  if (tab === "insights") return "/insights";
+  if (findingId !== null) return `/finding/${encodeURIComponent(findingId)}`;
+  const params = new URLSearchParams();
+  if (category !== null) params.set("category", category);
+  if (query !== "") params.set("q", query);
+  return `/findings?${params.toString()}`;
+};

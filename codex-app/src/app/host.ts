@@ -11,7 +11,7 @@ import type { Finding, ProjectRef } from "../../../agent-view/src/contracts.ts";
 import type { ViewPayload } from "../shared/contracts.ts";
 import { VIEW_META_KEY } from "../shared/view-meta.ts";
 import { assistantName, findingText, location, plainMessage, projectText } from "./chat.ts";
-import { DeepLinks, type DeepLink } from "./deep-links.ts";
+import { DeepLinks } from "./deep-links.ts";
 import { sendTaken, type SelectionControl } from "./selection-control.ts";
 
 /** Composer block `_meta` key that ties an attachment back to its finding. The model does not see `_meta`. */
@@ -60,7 +60,7 @@ const TOOL_CALL_TIMEOUT_MS = 25 * 60 * 1000;
 export class Host {
   readonly app: App;
   readonly openai: OpenAIExtensions;
-  private readonly deepLinks: DeepLinks;
+  readonly deepLinks: DeepLinks;
   private listeners = new Set<Listener>();
   private selection: SelectionControl | null = null;
   private viewListeners = new Set<(view: ViewPayload) => void>();
@@ -138,11 +138,6 @@ export class Host {
 
   async expand(): Promise<void> {
     await this.app.requestDisplayMode({ mode: "fullscreen" });
-  }
-
-  /** The last opened link inside the app, for example `/findings?category=dead-code`. */
-  get deepLink(): DeepLink | null {
-    return this.deepLinks.current;
   }
 
   async call(name: string, args: Record<string, unknown> = {}): Promise<CallToolResult> {

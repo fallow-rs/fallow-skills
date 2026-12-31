@@ -9,7 +9,7 @@ export interface RoundState {
   key: string;
   askedAt: number;
   /** The planner's position. The project picker has none. */
-  cleanup: { root: string; analyzedAt: string; focus: CategoryId | null } | null;
+  cleanup: { root: string; analysisId: string; focus: CategoryId | null } | null;
 }
 
 /** Longer than `TOOL_CALL_TIMEOUT_MS` of the app, so the state never expires before the call does. */

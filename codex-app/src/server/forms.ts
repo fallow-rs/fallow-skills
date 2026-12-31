@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { isInputRequiredResult, type CallToolResult, type InputRequiredResult } from "@modelcontextprotocol/server";
 import {
@@ -12,7 +13,7 @@ import type { CategoryId, Finding, ProjectRef } from "../../../agent-view/src/co
 import { appFacing, clientCapabilities, clientRoot, problemResult, READ_ONLY, usesRounds, type Extra, type ServerContext } from "./context.ts";
 import type { Analysis } from "./analysis.ts";
 import { categoryThumbnail } from "./icons.ts";
-import { describeProject, resolveProject, sandboxFor, sandboxFromMeta, toLocalPath } from "./project.ts";
+import { describeProject, firstLocalFolder, resolveProject, sandboxFor, sandboxFromMeta } from "./project.ts";
 import { roundStates, type RoundState } from "./round-state.ts";
 import { findingUri } from "./uris.ts";
 import type { OpenTarget } from "../shared/contracts.ts";
@@ -26,7 +27,7 @@ type Requested = OpenAIFormRequestParams["requestedSchema"];
 
 const supportsForms = (context: ServerContext, extra: Extra): boolean => {
   const capabilities = clientCapabilities(context, extra);
-  const extended = capabilities?.extensions?.["openai/elicitation"] !== undefined;
+  const extended = capabilities?.extensions?.["openai/elicitation"]?.["form"] !== undefined;
   // With rounds, the extended form travels in a standard form request, so the client needs both.
   return extended && (!usesRounds(context) || capabilities?.elicitation?.form !== undefined);
 };
@@ -265,7 +266,7 @@ const APPROACH_INSTRUCTIONS: Record<string, string> = {
 interface Cleanup {
   project: ProjectRef;
   byCategory: Map<CategoryId, Finding[]>;
-  analyzedAt: string;
+  analysisId: string;
 }
 
 type CleanupPreparation = ({ ok: true } & Cleanup) | { ok: false; result: CallToolResult };
@@ -331,12 +332,19 @@ const cleanupProject = async (
   return resolved?.project ?? null;
 };
 
-/** The report that the open form shows, at any age, so the answer matches the options. */
-const shownAnalysis = ({ context, state }: FormCall): Analysis | null => {
-  if (state?.cleanup == null) return null;
-  const latest = context.analyzer.latest(state.cleanup.root);
-  if (latest?.report.analyzedAt !== state.cleanup.analyzedAt) return null;
-  return { ok: true, report: latest.report, findings: latest.findings };
+type FinishedAnalysis = Extract<Analysis, { ok: true }>;
+
+const MAX_OPEN_CLEANUPS = 20;
+
+/** The analysis behind each open form. A refresh must not change the options that the user answers. */
+const openCleanups = new Map<string, FinishedAnalysis>();
+
+const keepOpen = (analysis: FinishedAnalysis): string => {
+  const id = randomUUID();
+  openCleanups.set(id, analysis);
+  const oldest = openCleanups.keys().next().value;
+  if (openCleanups.size > MAX_OPEN_CLEANUPS && oldest !== undefined) openCleanups.delete(oldest);
+  return id;
 };
 
 const prepareCleanup = async (
@@ -344,7 +352,7 @@ const prepareCleanup = async (
   visibility: Array<"model" | "app">,
   path: string | undefined,
 ): Promise<CleanupPreparation> => {
-  const { context, extra } = call;
+  const { context, extra, state } = call;
   const project = await cleanupProject(call, visibility, path);
   if (project === null) {
     return {
@@ -352,8 +360,9 @@ const prepareCleanup = async (
       result: await pickerResult(context, "Fallow does not know which project to clean up yet."),
     };
   }
+  const openId = state?.cleanup?.analysisId;
   const analysis =
-    shownAnalysis(call) ??
+    (openId === undefined ? undefined : openCleanups.get(openId)) ??
     (await context.analyzer.analyze({
       project,
       settings: await context.store.settings(),
@@ -362,14 +371,14 @@ const prepareCleanup = async (
   if (!analysis.ok) return { ok: false, result: problemResult(analysis.problem, project) };
   const byCategory = groupFindings(analysis.findings);
   const unavailable = cleanupAvailability(call, project, byCategory);
-  return unavailable === null
-    ? { ok: true, project, byCategory, analyzedAt: analysis.report.analyzedAt }
-    : { ok: false, result: unavailable };
+  if (unavailable !== null) return { ok: false, result: unavailable };
+  const open = openId !== undefined && openCleanups.has(openId);
+  return { ok: true, project, byCategory, analysisId: open ? openId : keepOpen(analysis) };
 };
 
 const chooseCategory = async (
   call: FormCall,
-  { project, byCategory, analyzedAt }: Cleanup,
+  { project, byCategory, analysisId }: Cleanup,
   category: CategoryId | undefined,
 ): Promise<CategorySelection> => {
   const known = category ?? call.state?.cleanup?.focus ?? null;
@@ -378,7 +387,7 @@ const chooseCategory = async (
     key: "category",
     message: `What should Codex clean up first in ${project.name}?`,
     requestedSchema: categoryForm(byCategory),
-    cleanup: { root: project.root, analyzedAt, focus: null },
+    cleanup: { root: project.root, analysisId, focus: null },
   });
   if (step.kind === "ask") return { ok: false, result: step.result };
   const { result } = step.outcome;
@@ -431,7 +440,7 @@ const selectionResult = (
 
 const chooseFindings = async (
   call: FormCall,
-  { project, byCategory, analyzedAt }: Cleanup,
+  { project, byCategory, analysisId }: Cleanup,
   focus: CategoryId,
 ): Promise<CallToolResult | InputRequiredResult> => {
   const candidates = byCategory.get(focus) ?? [];
@@ -450,7 +459,7 @@ const chooseFindings = async (
     key: "findings",
     message: `Choose the ${CATEGORY_TITLES[focus].toLowerCase()} findings to clean up. Open a finding to see its code.`,
     requestedSchema: findingsForm(project, candidates),
-    cleanup: { root: project.root, analyzedAt, focus },
+    cleanup: { root: project.root, analysisId, focus },
   });
   if (step.kind === "ask") return step.result;
   const { result } = step.outcome;
@@ -570,7 +579,8 @@ export const registerForms = (context: ServerContext): void => {
           open,
         );
       }
-      const root = toLocalPath(String(form.content["project"]));
+      // A folder that is gone must not fall back to another project.
+      const root = await firstLocalFolder([String(form.content["project"])]);
       if (root === null)
         return pickerResult(
           context,

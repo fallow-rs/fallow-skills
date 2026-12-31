@@ -230,16 +230,38 @@ describe(
           }
         });
 
-        it("shows no form to a client without the OpenAI extension", async () => {
+        it("shows no form to a client without OpenAI forms", async () => {
           const project = createProject("plain-shop");
-          const { client } = await connectHost(protocol, { capabilities: { elicitation: { form: {} } } });
-          try {
-            const result = await client.callTool({
-              name: "fallow_plan_cleanup",
-              arguments: {},
-              _meta: inThread(project),
+          for (const extensions of [{}, { "openai/elicitation": {} }]) {
+            const { client } = await connectHost(protocol, {
+              capabilities: { elicitation: { form: {} }, extensions },
             });
-            assert.equal((result.structuredContent as Selection).formsSupported, false);
+            try {
+              const result = await client.callTool({
+                name: "fallow_plan_cleanup",
+                arguments: {},
+                _meta: inThread(project),
+              });
+              assert.equal((result.structuredContent as Selection).formsSupported, false);
+            } finally {
+              await client.close();
+            }
+          }
+        });
+
+        it("does not open another project when the picked folder is gone", async () => {
+          const recent = createProject("recent-shop");
+          const gone = pathToFileURL(join(recent, "gone")).href;
+          const { client } = await connectHost(protocol, {
+            answer: () => ({ action: "accept", content: { project: gone } }),
+          });
+          try {
+            await client.callTool({ name: "fallow_analyze", arguments: {}, _meta: inThread(recent) });
+            const result = (await client.callTool({
+              name: "fallow_app_choose_project",
+              arguments: {},
+            })) as CallToolResult;
+            assert.equal(view(result).view, "picker");
           } finally {
             await client.close();
           }
@@ -293,6 +315,30 @@ describe(
         assert.deepEqual(Object.keys(crossed.inputRequests), ["project"]);
         const swapped = await send({ ...health, inputResponses: roots, requestState: picked.requestState });
         assert.equal(view(swapped as unknown as CallToolResult).view, "picker");
+      } finally {
+        await client.close();
+      }
+    });
+
+    it("keeps the selection when a refresh changes the report", async () => {
+      const project = createProject("refreshed-shop");
+      const { client } = await connectHost(ROUNDS, { autoFulfill: false });
+      const call = { name: "fallow_plan_cleanup", arguments: { category: "dead-code" }, _meta: inThread(project) };
+      try {
+        const asked = (await client.callTool(call, { allowInputRequired: true })) as unknown as Rounds;
+        const request = asked.inputRequests["findings"] as {
+          params: { _meta: { "openai/elicitation": { requestedSchema: Schema } } };
+        };
+        const answer = cleanupAnswer(request.params._meta["openai/elicitation"].requestedSchema);
+        writeFileSync(join(project, "src", "index.ts"), 'import { old } from "./legacy";\nconsole.log(old);\n');
+        await client.callTool({ name: "fallow_analyze", arguments: { refresh: true }, _meta: inThread(project) });
+        const result = (await client.callTool({
+          ...call,
+          inputResponses: { findings: answer },
+          requestState: asked.requestState,
+        } as never)) as CallToolResult;
+        const { findings } = result.structuredContent as Selection;
+        assert.ok(findings?.some((finding) => finding.location.startsWith("src/legacy.ts")));
       } finally {
         await client.close();
       }
