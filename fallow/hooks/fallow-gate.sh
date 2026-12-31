@@ -56,7 +56,8 @@ set -euo pipefail
 #   version floor allows the command and prints a clear notice on stderr.
 #
 # Requires bash and jq. On Windows run via git-bash or WSL.
-# Blocks git commit and git push when fallow audit returns verdict fail.
+# Blocks git commit and git push when fallow audit returns verdict fail or an
+# enforced gate of the audit fails.
 # Runtime errors fail open with a single stderr notice so skips stay visible.
 # Set FALLOW_GATE_DEBUG=1 to also log skipped commands.
 # Set FALLOW_PLUGIN_GATE=off to turn this plugin gate off.
@@ -2131,8 +2132,23 @@ set_commit_view() {
   fi
 }
 
+# Prints each line of the audit error output that matches $1, with the indented
+# lines below it. When no line matches ` gate failed: `, a gate with other text
+# failed, so the function prints the whole output. Control characters are
+# removed, because a path or an evidence text can hold them.
+audit_lines() {
+  local lines
+  lines="$(awk -v pattern="$1" '/^[^ ]/ { shown = ($0 ~ pattern) } shown' "$TMP_ERR" || true)"
+  if [ -z "$lines" ] && [ "$1" = ' gate failed: ' ]; then
+    lines="$(cat "$TMP_ERR")"
+  fi
+  [ -n "$lines" ] || return 0
+  printf '%s\n' "$lines" | LC_ALL=C tr -d '\000-\010\013-\037\177'
+}
+
 # Audits the work tree ($1 is `tree`) or the staged content (`index`) in the
-# current directory. Returns 2 when fallow audit returns verdict fail, else 0.
+# current directory. Returns 2 when fallow audit returns verdict fail or when a
+# gate failed, else 0.
 audit_view() {
   local view="$1" status verdict is_error msg err_line
   local -a args=(audit --format json --quiet --explain --gate-marker agent)
@@ -2147,12 +2163,32 @@ audit_view() {
   verdict="$(jq -r '.verdict // empty' <"$TMP_JSON" 2>/dev/null || true)"
   is_error="$(jq -r '.error // false' <"$TMP_JSON" 2>/dev/null || echo false)"
 
-  if [ "$verdict" = "fail" ]; then
-    [ "$view" != index ] || echo "$GATE_INDEX_NOTE" >&2
-    echo "fallow plugin gate: blocked by fallow ${version:-unknown} at $runner_desc in $PWD" >&2
-    cat "$TMP_JSON" >&2
-    return 2
-  fi
+  # A gate of the audit can fail while the verdict is `pass` or `warn`: the
+  # weakening gate and the baseline growth gate do not change the verdict. The
+  # audit then exits 1 with a complete report. It exits 2 when a gate failed
+  # and one comparison of that gate is not complete. An exit 2 without a failed
+  # gate is an error of the run.
+  local blocked=0
+  case "$verdict:$is_error:$status" in
+    fail:* | pass:false:1 | warn:false:1) blocked=1 ;;
+    pass:false:2 | warn:false:2)
+      if grep -q ' gate failed: ' "$TMP_ERR"; then blocked=1; fi
+      ;;
+  esac
+  case "$blocked" in
+    1)
+      [ "$view" != index ] || echo "$GATE_INDEX_NOTE" >&2
+      echo "fallow plugin gate: blocked by fallow ${version:-unknown} at $runner_desc in $PWD" >&2
+      if [ "$verdict" != fail ] || grep -q ' gate failed: ' "$TMP_ERR"; then
+        echo "fallow plugin gate: this change weakens a check, or another gate of the audit failed:" >&2
+        audit_lines ' gate failed: ' >&2
+        echo "fallow plugin gate: fix the code, and undo each change that the lines above name." >&2
+        echo "fallow plugin gate: do not change the fallow config, the baseline or a hook to pass. If the change is necessary, stop and tell the user the reason." >&2
+      fi
+      cat "$TMP_JSON" >&2
+      return 2
+      ;;
+  esac
 
   if [ "$status" -eq 2 ] || [ "$is_error" = "true" ]; then
     msg="$(jq -r '.message // empty' <"$TMP_JSON" 2>/dev/null || true)"
@@ -2171,7 +2207,12 @@ audit_view() {
     else
       echo "fallow plugin gate: fallow audit exited $status, skipping." >&2
     fi
+    return 0
   fi
+
+  # The change can weaken a check that no gate enforces. The audit says so in a
+  # note, and the command still runs.
+  audit_lines '^Note: this change ' >&2
   return 0
 }
 
