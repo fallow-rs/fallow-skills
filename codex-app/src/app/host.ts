@@ -11,6 +11,7 @@ import type { Finding, ProjectRef } from "../../../agent-view/src/contracts.ts";
 import type { ViewPayload } from "../shared/contracts.ts";
 import { VIEW_META_KEY } from "../shared/view-meta.ts";
 import { assistantName, findingText, location, plainMessage, projectText } from "./chat.ts";
+import { DeepLinks } from "./deep-links.ts";
 import { sendTaken, type SelectionControl } from "./selection-control.ts";
 
 /** Composer block `_meta` key that ties an attachment back to its finding. The model does not see `_meta`. */
@@ -59,6 +60,7 @@ const TOOL_CALL_TIMEOUT_MS = 25 * 60 * 1000;
 export class Host {
   readonly app: App;
   readonly openai: OpenAIExtensions;
+  readonly deepLinks: DeepLinks;
   private listeners = new Set<Listener>();
   private selection: SelectionControl | null = null;
   private viewListeners = new Set<(view: ViewPayload) => void>();
@@ -70,6 +72,7 @@ export class Host {
       { availableDisplayModes: ["inline", "fullscreen"] },
     );
     this.openai = new OpenAIExtensions(this.app);
+    this.deepLinks = new DeepLinks(this.openai, () => this.emit());
     this.app.ontoolresult = (result) => {
       const view = viewOf(result as CallToolResult);
       if (view !== null) for (const listener of this.viewListeners) listener(view);
@@ -78,6 +81,7 @@ export class Host {
       for (const listener of this.inputListeners) listener(args ?? {});
     };
     this.app.onhostcontextchanged = () => {
+      this.deepLinks.update();
       this.applyTheme();
       this.emit();
     };
@@ -86,6 +90,7 @@ export class Host {
   /** Registers listeners before `connect`, so the first tool result is not missed. */
   async connect(): Promise<void> {
     await this.app.connect();
+    this.deepLinks.open();
     this.applyTheme();
     this.emit();
   }
@@ -133,11 +138,6 @@ export class Host {
 
   async expand(): Promise<void> {
     await this.app.requestDisplayMode({ mode: "fullscreen" });
-  }
-
-  /** Deep link path inside the app, for example `/findings?category=dead-code`. */
-  get deepLink(): string | null {
-    return this.openai.deepLink.getCurrent()?.url ?? null;
   }
 
   async call(name: string, args: Record<string, unknown> = {}): Promise<CallToolResult> {

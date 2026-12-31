@@ -73,7 +73,7 @@ const resolveCallProject = (
   trusted: boolean | undefined,
 ): Promise<ResolvedProject | null> =>
   resolveProject(context.store, extra.mcpReq._meta, root, rootPolicy(context, trusted), () =>
-    clientRoot(context),
+    clientRoot(context, extra),
   );
 
 export const pickerResult = async (
@@ -464,7 +464,7 @@ export const registerTools = (context: ServerContext): void => {
         extra.mcpReq._meta,
         undefined,
         undefined,
-        () => clientRoot(context),
+        () => clientRoot(context, extra),
       );
       const settings = await context.store.settings();
       const root = resolved?.project.root ?? process.cwd();

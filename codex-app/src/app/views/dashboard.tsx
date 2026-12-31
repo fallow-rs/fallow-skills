@@ -29,7 +29,7 @@ import { selectionControl } from "../selection-control.ts";
 import { setIds, toggleId } from "../selection.ts";
 import { planCleanupText } from "../chat.ts";
 import { FindingDetail, FindingList } from "./findings.tsx";
-import { parseRoute, type Tab } from "../route.ts";
+import { parseRoute, routeUrl, type Tab } from "../route.ts";
 
 const categoryCounts = (report: Report): Array<{ category: CategoryId; count: number }> =>
   CATEGORY_ORDER.map((category) => ({
@@ -230,7 +230,7 @@ const sendCleanupPlan = async (
 };
 
 const useDashboard = ({ host, report, route, onView }: DashboardProps): DashboardState => {
-  const initial = useMemo(() => parseRoute(route ?? host.deepLink), [route]);
+  const initial = useMemo(() => parseRoute(host.deepLinks.pending?.url ?? route), [route]);
   const [tab, setTab] = useState<Tab>(initial.tab);
   const [category, setCategory] = useState<CategoryId | null>(initial.category);
   const [level, setLevel] = useState<"all" | Level>("all");
@@ -241,15 +241,19 @@ const useDashboard = ({ host, report, route, onView }: DashboardProps): Dashboar
   const [busy, setBusy] = useState<"refresh" | "scope" | "cleanup" | null>(null);
   const [selected, setSelected] = useAttachmentSync(host, report.project, report.findings);
   const inline = host.displayMode === "inline";
+  // A new report mounts a new dashboard. This route keeps the user in the same place.
+  const place = useRef("/");
+  place.current = routeUrl({ tab, category, query, findingId: detailId });
 
   useEffect(() => {
-    const next = parseRoute(host.deepLink);
-    if (host.deepLink === null) return;
+    const link = host.deepLinks.take();
+    if (link === null) return;
+    const next = parseRoute(link.url);
     setTab(next.tab);
     setCategory(next.category);
     setQuery(next.query);
     setDetailId(next.findingId);
-  }, [host.deepLink]);
+  }, [host.deepLinks.pending]);
 
   const filtered = useMemo(() => {
     const terms = query
@@ -282,9 +286,8 @@ const useDashboard = ({ host, report, route, onView }: DashboardProps): Dashboar
   const rerun = async (kind: "refresh" | "scope", scope: Report["scope"]): Promise<void> => {
     setBusy(kind);
     try {
-      onView(
-        await host.callView("fallow_app_run", { root: report.project.root, scope, force: true }),
-      );
+      const view = await host.callView("fallow_app_run", { root: report.project.root, scope, force: true });
+      onView(view.view === "dashboard" ? { ...view, route: place.current } : view);
     } finally {
       setBusy(null);
     }
