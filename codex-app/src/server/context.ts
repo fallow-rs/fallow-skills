@@ -13,6 +13,7 @@ import type { FallowProblem, ProjectRef } from "../../../agent-view/src/contract
 import type { OpenTarget, ViewPayload } from "../shared/contracts.ts";
 import { VIEW_META_KEY } from "../shared/view-meta.ts";
 import type { Analyzer } from "./analysis.ts";
+import { roundStates, type RoundState } from "./round-state.ts";
 import type { StateStore } from "./state.ts";
 
 export type Extra = RequestContext;
@@ -133,10 +134,11 @@ export const clientRoot = async (context: ServerContext, extra: Extra): Promise<
 };
 
 const answeredRoots = (extra: Extra): string[] => {
-  const { inputResponses } = extra.mcpReq;
-  // Only the first request asks. A later round that answers a form must not lose that answer.
-  if (inputResponses === undefined) throw new RootsRequired();
-  const answer = inputResponse(inputResponses, ROOTS_KEY);
+  const state = extra.mcpReq.requestState<RoundState>();
+  if (state === undefined) throw new RootsRequired();
+  // This round answers a form. A question about the roots would lose that answer.
+  if (state.key !== ROOTS_KEY) return [];
+  const answer = inputResponse(extra.mcpReq.inputResponses, ROOTS_KEY);
   if (answer.kind !== "roots") return [];
   return answer.roots.flatMap((root) => (typeof root?.uri === "string" ? [root.uri] : []));
 };
@@ -156,7 +158,15 @@ export const answerWithRoots = (server: McpServer): void => {
         return await callback(...args);
       } catch (error) {
         if (!(error instanceof RootsRequired)) throw error;
-        return inputRequired({ inputRequests: { [ROOTS_KEY]: inputRequired.listRoots() } });
+        return inputRequired({
+          inputRequests: { [ROOTS_KEY]: inputRequired.listRoots() },
+          requestState: await roundStates.mint({
+            tool: name,
+            key: ROOTS_KEY,
+            askedAt: Date.now(),
+            cleanup: null,
+          }),
+        });
       }
     })) as unknown as McpServer["registerTool"];
 };

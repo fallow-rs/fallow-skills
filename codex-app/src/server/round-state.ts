@@ -2,9 +2,11 @@ import { randomBytes } from "node:crypto";
 import { createRequestStateCodec } from "@modelcontextprotocol/server";
 import type { CategoryId } from "../../../agent-view/src/contracts.ts";
 
-/** What a tool needs to continue after the client answers a form in a new request (MCP 2026-07-28). */
-export interface FormState {
+/** What a tool needs to continue after the client answers in a new request (MCP 2026-07-28). */
+export interface RoundState {
   tool: string;
+  /** The input request that this state belongs to. It accepts an answer to no other one. */
+  key: string;
   askedAt: number;
   /** The planner's position. The project picker has none. */
   cleanup: { root: string; analyzedAt: string; focus: CategoryId | null } | null;
@@ -14,10 +16,11 @@ export interface FormState {
 const STATE_TTL_SECONDS = 60 * 60;
 
 /**
- * Signs the state, because it names a project root and the client carries it between requests. One
+ * Signs the state, because it names a project root and the client carries it between requests. An
+ * answer without a signed state does not count: the app iframe could send one in its own call. One
  * process serves every round of a stdio connection, so a key per process is enough.
  */
-export const formStates = createRequestStateCodec<FormState>({
+export const roundStates = createRequestStateCodec<RoundState>({
   key: randomBytes(32),
   ttlSeconds: STATE_TTL_SECONDS,
 });

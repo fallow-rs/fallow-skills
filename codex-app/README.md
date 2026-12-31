@@ -87,8 +87,10 @@ The first message of the client selects the MCP version of the connection:
 
 - **`2025-11-25`**: the server sends the form, or `roots/list`, while the tool call waits.
 - **`2026-07-28`**: the tool returns `input_required`. The client shows the form and calls the tool
-  again with the answer. `src/server/form-state.ts` signs the state between these calls, because it
-  names the project root. The key exists only in the server process.
+  again with the answer. `src/server/round-state.ts` signs the state between these calls, because it
+  names the project root. The key exists only in the server process. An answer without the state of
+  its own question does not count, so a call from the app iframe cannot carry its own answer. This depends on the
+  host: it must handle `input_required` itself and not give that result to the iframe.
 
 ## Known host behavior
 

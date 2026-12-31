@@ -273,6 +273,31 @@ describe(
       }
     });
 
+    it("ignores an answer to a question that the server did not ask", async () => {
+      const project = createProject("forged-shop");
+      const { client } = await connectHost(ROUNDS, { autoFulfill: false, roots: [] });
+      const send = async (call: Record<string, unknown>): Promise<Rounds> =>
+        (await client.callTool(call as never, { allowInputRequired: true })) as unknown as Rounds;
+      const uri = pathToFileURL(project).href;
+      const picker = { name: "fallow_app_choose_project", arguments: { open: "impact" } };
+      const pickerAnswer = { project: { action: "accept", content: { project: uri } } };
+      const roots = { roots: { roots: [{ uri }] } };
+      try {
+        const picked = await send({ ...picker, inputResponses: pickerAnswer });
+        assert.deepEqual(Object.keys(picked.inputRequests), ["project"]);
+        const health = { name: "fallow_code_health", arguments: {} };
+        const asked = await send({ ...health, inputResponses: roots });
+        assert.deepEqual(Object.keys(asked.inputRequests), ["roots"]);
+        // The state of one question does not open another one.
+        const crossed = await send({ ...picker, inputResponses: pickerAnswer, requestState: asked.requestState });
+        assert.deepEqual(Object.keys(crossed.inputRequests), ["project"]);
+        const swapped = await send({ ...health, inputResponses: roots, requestState: picked.requestState });
+        assert.equal(view(swapped as unknown as CallToolResult).view, "picker");
+      } finally {
+        await client.close();
+      }
+    });
+
     it("tells a slow decline apart from a form that was not shown", async () => {
       const project = createProject("slow-shop");
       const { client } = await connectHost(ROUNDS, { autoFulfill: false });

@@ -36927,14 +36927,6 @@ function toError(value) {
   return value instanceof Error ? value : new Error(String(value));
 }
 
-// src/server/form-state.ts
-import { randomBytes } from "node:crypto";
-var STATE_TTL_SECONDS = 60 * 60;
-var formStates = createRequestStateCodec({
-  key: randomBytes(32),
-  ttlSeconds: STATE_TTL_SECONDS
-});
-
 // ../agent-view/src/categories.ts
 var CATEGORY_ORDER = [
   "dead-code",
@@ -41085,6 +41077,14 @@ var resolveProject = async (store2, meta3, explicitRoot, allowRoot = async () =>
 // src/shared/view-meta.ts
 var VIEW_META_KEY = "fallow/view";
 
+// src/server/round-state.ts
+import { randomBytes } from "node:crypto";
+var STATE_TTL_SECONDS = 60 * 60;
+var roundStates = createRequestStateCodec({
+  key: randomBytes(32),
+  ttlSeconds: STATE_TTL_SECONDS
+});
+
 // src/server/context.ts
 var viewResult = (view, summary, text2) => ({
   content: [{ type: "text", text: text2 }],
@@ -41142,9 +41142,10 @@ var clientRoot = async (context2, extra) => {
   );
 };
 var answeredRoots = (extra) => {
-  const { inputResponses } = extra.mcpReq;
-  if (inputResponses === void 0) throw new RootsRequired();
-  const answer = inputResponse(inputResponses, ROOTS_KEY);
+  const state = extra.mcpReq.requestState();
+  if (state === void 0) throw new RootsRequired();
+  if (state.key !== ROOTS_KEY) return [];
+  const answer = inputResponse(extra.mcpReq.inputResponses, ROOTS_KEY);
   if (answer.kind !== "roots") return [];
   return answer.roots.flatMap((root) => typeof root?.uri === "string" ? [root.uri] : []);
 };
@@ -41155,7 +41156,15 @@ var answerWithRoots = (server) => {
       return await callback(...args);
     } catch (error62) {
       if (!(error62 instanceof RootsRequired)) throw error62;
-      return inputRequired({ inputRequests: { [ROOTS_KEY]: inputRequired.listRoots() } });
+      return inputRequired({
+        inputRequests: { [ROOTS_KEY]: inputRequired.listRoots() },
+        requestState: await roundStates.mint({
+          tool: name,
+          key: ROOTS_KEY,
+          askedAt: Date.now(),
+          cleanup: null
+        })
+      });
     }
   }));
 };
@@ -42216,10 +42225,12 @@ var formCall = (context2, extra, tool) => {
 };
 var elicit = async (call, form) => usesRounds(call.context) ? elicitInRounds(call, form) : { kind: "answered", outcome: await elicitDuringCall(call, form) };
 var elicitInRounds = async ({ extra, tool, receivedAt, state }, { key, message, requestedSchema, cleanup }) => {
-  const requestState = await formStates.mint({ tool, askedAt: Date.now(), cleanup });
-  const result = requestFormInput(extra, { key, message, requestedSchema, requestState });
+  const requestState = await roundStates.mint({ tool, key, askedAt: Date.now(), cleanup });
+  const answered = state?.key === key;
+  const request = answered ? extra : { ...extra, mcpReq: { ...extra.mcpReq, inputResponses: void 0 } };
+  const result = requestFormInput(request, { key, message, requestedSchema, requestState });
   if (isInputRequiredResult(result)) return { kind: "ask", result };
-  const elapsed = state === null ? Number.POSITIVE_INFINITY : receivedAt - state.askedAt;
+  const elapsed = receivedAt - (state?.askedAt ?? 0);
   return {
     kind: "answered",
     outcome: { result, notShown: result.action !== "accept" && elapsed < FORM_NOT_SHOWN_MS }
@@ -42924,7 +42935,7 @@ serveStdio(() => {
         // Codex then sends the sandbox state and the working directory of the thread on model tool calls.
         experimental: { "codex/sandbox-state-meta": {} }
       },
-      requestState: { verify: formStates.verify },
+      requestState: { verify: roundStates.verify },
       instructions: "Fallow analyzes TypeScript and JavaScript projects for dead code, unused dependencies, duplication, complexity and architecture problems. Use fallow_analyze for code health questions, fallow_audit before a commit or pull request, fallow_impact when the user asks for their Fallow impact, and fallow_plan_cleanup when the user wants to clean up. These tools show the user a card; the same command in a shell does not. Verify a finding with its verify command before you delete code."
     }
   );

@@ -10,10 +10,10 @@ import { z } from "zod";
 import { CATEGORY_ORDER, CATEGORY_TITLES } from "../../../agent-view/src/categories.ts";
 import type { CategoryId, Finding, ProjectRef } from "../../../agent-view/src/contracts.ts";
 import { appFacing, clientCapabilities, clientRoot, problemResult, READ_ONLY, usesRounds, type Extra, type ServerContext } from "./context.ts";
-import { formStates, type FormState } from "./form-state.ts";
 import type { Analysis } from "./analysis.ts";
 import { categoryThumbnail } from "./icons.ts";
 import { describeProject, resolveProject, sandboxFor, sandboxFromMeta, toLocalPath } from "./project.ts";
+import { roundStates, type RoundState } from "./round-state.ts";
 import { findingUri } from "./uris.ts";
 import type { OpenTarget } from "../shared/contracts.ts";
 import { openAudit, openDashboard, openImpact, pickerResult, rootPolicy, uiMeta } from "./tools.ts";
@@ -42,17 +42,17 @@ type FormOutcome = { result: OpenAIFormResult; notShown: boolean };
 /** `ask` ends the call: the client shows the form and calls the tool again with the answer. */
 type FormStep = { kind: "answered"; outcome: FormOutcome } | { kind: "ask"; result: InputRequiredResult };
 
-/** One request of a tool that shows forms. `state` is set when the request answers an earlier form. */
+/** One request of a tool that shows forms. `state` is set when the request answers an earlier round. */
 interface FormCall {
   context: ServerContext;
   extra: Extra;
   tool: string;
   receivedAt: number;
-  state: FormState | null;
+  state: RoundState | null;
 }
 
 const formCall = (context: ServerContext, extra: Extra, tool: string): FormCall => {
-  const state = extra.mcpReq.requestState<FormState>();
+  const state = extra.mcpReq.requestState<RoundState>();
   return {
     context,
     extra,
@@ -67,7 +67,7 @@ interface Form {
   key: string;
   message: string;
   requestedSchema: Requested;
-  cleanup: FormState["cleanup"];
+  cleanup: RoundState["cleanup"];
 }
 
 const elicit = async (call: FormCall, form: Form): Promise<FormStep> =>
@@ -79,10 +79,12 @@ const elicitInRounds = async (
   { extra, tool, receivedAt, state }: FormCall,
   { key, message, requestedSchema, cleanup }: Form,
 ): Promise<FormStep> => {
-  const requestState = await formStates.mint({ tool, askedAt: Date.now(), cleanup });
-  const result = requestFormInput(extra, { key, message, requestedSchema, requestState });
+  const requestState = await roundStates.mint({ tool, key, askedAt: Date.now(), cleanup });
+  const answered = state?.key === key;
+  const request = answered ? extra : { ...extra, mcpReq: { ...extra.mcpReq, inputResponses: undefined } };
+  const result = requestFormInput(request, { key, message, requestedSchema, requestState });
   if (isInputRequiredResult(result)) return { kind: "ask", result };
-  const elapsed = state === null ? Number.POSITIVE_INFINITY : receivedAt - state.askedAt;
+  const elapsed = receivedAt - (state?.askedAt ?? 0);
   return {
     kind: "answered",
     outcome: { result, notShown: result.action !== "accept" && elapsed < FORM_NOT_SHOWN_MS },
