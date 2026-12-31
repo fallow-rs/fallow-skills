@@ -42,10 +42,41 @@ type Answer = { action: "accept"; content: Record<string, unknown> } | { action:
 const LEGACY = "2025-11-25";
 const ROUNDS = "2026-07-28";
 
+const FORMS = { elicitation: { form: {} }, extensions: { "openai/elicitation": { form: {} } } };
+
+const decline = (): Answer => ({ action: "decline" });
+
+const startServer = (): StdioClientTransport =>
+  new StdioClientTransport({
+    command: process.execPath,
+    args: [server.pathname],
+    cwd: plugin.pathname,
+    env: {
+      ...process.env,
+      FALLOW_CODEX_APP_STATE: join(mkdtempSync(join(tmpdir(), "fallow-app-state-")), "state.json"),
+    } as Record<string, string>,
+    stderr: "inherit",
+  });
+
+/** Answers `roots/list` with `roots` and counts the requests. */
+const serveRoots = (client: Client, roots: string[]): (() => number) => {
+  let requests = 0;
+  client.setRequestHandler("roots/list", async () => {
+    requests += 1;
+    return { roots: roots.map((root) => ({ uri: pathToFileURL(root).href, name: "root" })) };
+  });
+  return () => requests;
+};
+
 /** A host that answers each form with `answer` and records what it was asked. */
 const connectHost = async (
   protocol: string,
-  options: {
+  {
+    answer = decline,
+    roots,
+    autoFulfill = true,
+    capabilities = FORMS,
+  }: {
     answer?: (schema: Schema) => Answer;
     roots?: string[];
     autoFulfill?: boolean;
@@ -53,52 +84,30 @@ const connectHost = async (
   } = {},
 ): Promise<{ client: Client; shown: Shown[]; rootRequests: () => number }> => {
   const shown: Shown[] = [];
-  let rootRequests = 0;
-  const { answer = (): Answer => ({ action: "decline" }), roots } = options;
-  const capabilities = options.capabilities ?? {
-    elicitation: { form: {} },
-    extensions: { "openai/elicitation": { form: {} } },
-    ...(roots === undefined ? {} : { roots: {} }),
-  };
   const client = new Client(
     { name: "forms-host", version: "1.0.0" },
     {
-      capabilities,
+      capabilities: roots === undefined ? capabilities : { ...capabilities, roots: {} },
       versionNegotiation: { mode: protocol === LEGACY ? "legacy" : { pin: protocol } },
-      inputRequired: { autoFulfill: options.autoFulfill ?? true },
+      inputRequired: { autoFulfill },
     },
   );
   const respond = (method: string, schema: Schema): Answer => {
     shown.push({ method, schema });
     return answer(schema);
   };
-  if ("elicitation" in capabilities) {
-    client.setRequestHandler("elicitation/create", async ({ method, params }) => {
-      assert.deepEqual((params as { requestedSchema?: unknown }).requestedSchema, { type: "object", properties: {} });
-      const extended = params._meta?.["openai/elicitation"] as { requestedSchema: Schema };
-      return respond(method, extended.requestedSchema) as never;
-    });
-  }
+  client.setRequestHandler("elicitation/create", async ({ method, params }) => {
+    const { requestedSchema } = params as { requestedSchema?: unknown };
+    assert.deepEqual(requestedSchema, { type: "object", properties: {} });
+    const extended = params._meta?.["openai/elicitation"] as { requestedSchema: Schema };
+    return respond(method, extended.requestedSchema) as never;
+  });
   client.fallbackRequestHandler = async ({ method, params }) =>
     respond(method, (params as { requestedSchema: Schema }).requestedSchema) as never;
-  if (roots !== undefined) {
-    client.setRequestHandler("roots/list", async () => {
-      rootRequests += 1;
-      return { roots: roots.map((root) => ({ uri: pathToFileURL(root).href, name: "root" })) };
-    });
-  }
-  const state = join(mkdtempSync(join(tmpdir(), "fallow-app-state-")), "state.json");
-  await client.connect(
-    new StdioClientTransport({
-      command: process.execPath,
-      args: [server.pathname],
-      cwd: plugin.pathname,
-      env: { ...process.env, FALLOW_CODEX_APP_STATE: state } as Record<string, string>,
-      stderr: "inherit",
-    }),
-  );
+  const rootRequests = roots === undefined ? () => 0 : serveRoots(client, roots);
+  await client.connect(startServer());
   assert.equal(client.getNegotiatedProtocolVersion(), protocol);
-  return { client, shown, rootRequests: () => rootRequests };
+  return { client, shown, rootRequests };
 };
 
 const inThread = (root: string): Record<string, unknown> => ({

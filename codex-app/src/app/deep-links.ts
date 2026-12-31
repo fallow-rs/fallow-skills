@@ -12,8 +12,7 @@ interface DeepLink {
  */
 export class DeepLinks {
   private link: DeepLink | null = null;
-  /** The URL of the last host context, or `undefined` before the first read. */
-  private contextUrl: string | null | undefined = undefined;
+  private contextUrl: string | null = null;
   /** The URL of the last context update, which the first notification can repeat. */
   private updatedUrl: string | null = null;
   private notified = false;
@@ -42,12 +41,25 @@ export class DeepLinks {
     return link;
   }
 
-  /** Reads the host context. Call it after `connect` and on each host context change. */
-  readContext(): void {
+  /** Reads the opening link. Call it after `connect`. */
+  open(): void {
+    this.follow(this.readContext());
+  }
+
+  /** Reads a later link. Call it on each host context change. */
+  update(): void {
     if (this.notified) return;
-    const url = this.openai.deepLink.getCurrent()?.url ?? null;
+    const url = this.readContext();
     if (url === this.contextUrl) return;
-    if (this.contextUrl !== undefined) this.updatedUrl = url;
+    this.updatedUrl = url;
+    this.follow(url);
+  }
+
+  private readContext(): string | null {
+    return this.openai.deepLink.getCurrent()?.url ?? null;
+  }
+
+  private follow(url: string | null): void {
     this.contextUrl = url;
     this.link = url === null ? null : { url };
   }

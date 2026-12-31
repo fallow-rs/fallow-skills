@@ -81,7 +81,7 @@ export class Host {
       for (const listener of this.inputListeners) listener(args ?? {});
     };
     this.app.onhostcontextchanged = () => {
-      this.deepLinks.readContext();
+      this.deepLinks.update();
       this.applyTheme();
       this.emit();
     };
@@ -90,7 +90,7 @@ export class Host {
   /** Registers listeners before `connect`, so the first tool result is not missed. */
   async connect(): Promise<void> {
     await this.app.connect();
-    this.deepLinks.readContext();
+    this.deepLinks.open();
     this.applyTheme();
     this.emit();
   }

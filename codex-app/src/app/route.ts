@@ -49,13 +49,20 @@ export const parseRoute = (url: string | null): Route => {
   return fallback;
 };
 
-/** The link that `parseRoute` reads back as the same route. */
-export const routeUrl = ({ tab, category, query, findingId }: Route): string => {
-  if (tab === "overview") return "/";
-  if (tab === "insights") return "/insights";
-  if (findingId !== null) return `/finding/${encodeURIComponent(findingId)}`;
-  const params = new URLSearchParams();
-  if (category !== null) params.set("category", category);
-  if (query !== "") params.set("q", query);
-  return `/findings?${params.toString()}`;
+const findingsUrl = ({ category, query }: Route): string => {
+  const filters = { category: category ?? "", q: query };
+  const used = Object.entries(filters).filter(([, value]) => value !== "");
+  return `/findings?${new URLSearchParams(used).toString()}`;
 };
+
+const TAB_URLS: Record<Tab, (route: Route) => string> = {
+  overview: () => "/",
+  insights: () => "/insights",
+  findings: (route) =>
+    route.findingId === null
+      ? findingsUrl(route)
+      : `/finding/${encodeURIComponent(route.findingId)}`,
+};
+
+/** The link that `parseRoute` reads back as the same route. */
+export const routeUrl = (route: Route): string => TAB_URLS[route.tab](route);

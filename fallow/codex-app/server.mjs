@@ -42208,12 +42208,16 @@ var REPORT_TEMPLATE = "fallow://project/{key}/report";
 var FORM_TIMEOUT_MS = 10 * 60 * 1e3;
 var MAX_FINDING_OPTIONS = 40;
 var DEFAULT_SELECTED = 8;
+var FormCapability = external_exports.object({ form: external_exports.object({}) });
+var ExtendedForms = external_exports.object({ extensions: external_exports.object({ "openai/elicitation": FormCapability }) });
+var ExtendedFormsInRounds = ExtendedForms.extend({ elicitation: FormCapability });
 var supportsForms = (context2, extra) => {
-  const capabilities = clientCapabilities(context2, extra);
-  const extended2 = capabilities?.extensions?.["openai/elicitation"]?.["form"] !== void 0;
-  return extended2 && (!usesRounds(context2) || capabilities?.elicitation?.form !== void 0);
+  const required2 = usesRounds(context2) ? ExtendedFormsInRounds : ExtendedForms;
+  return required2.safeParse(clientCapabilities(context2, extra)).success;
 };
 var FORM_NOT_SHOWN_MS = 1e3;
+var formStep = (result, elapsedMs) => result.action === "accept" ? { kind: "accepted", content: result.content } : { kind: "declined", action: result.action, notShown: elapsedMs < FORM_NOT_SHOWN_MS };
+var FIRST_ROUND = { tool: "", key: "", askedAt: 0, cleanup: null };
 var formCall = (context2, extra, tool) => {
   const state = extra.mcpReq.requestState();
   return {
@@ -42221,21 +42225,19 @@ var formCall = (context2, extra, tool) => {
     extra,
     tool,
     receivedAt: Date.now(),
-    state: state?.tool === tool ? state : null
+    state: state?.tool === tool ? state : FIRST_ROUND
   };
 };
-var elicit = async (call, form) => usesRounds(call.context) ? elicitInRounds(call, form) : { kind: "answered", outcome: await elicitDuringCall(call, form) };
+var elicit = (call, form) => usesRounds(call.context) ? elicitInRounds(call, form) : elicitDuringCall(call, form);
+var withoutAnswers = (extra) => ({
+  ...extra,
+  mcpReq: { ...extra.mcpReq, inputResponses: void 0 }
+});
 var elicitInRounds = async ({ extra, tool, receivedAt, state }, { key, message, requestedSchema, cleanup }) => {
   const requestState = await roundStates.mint({ tool, key, askedAt: Date.now(), cleanup });
-  const answered = state?.key === key;
-  const request = answered ? extra : { ...extra, mcpReq: { ...extra.mcpReq, inputResponses: void 0 } };
+  const request = state.key === key ? extra : withoutAnswers(extra);
   const result = requestFormInput(request, { key, message, requestedSchema, requestState });
-  if (isInputRequiredResult(result)) return { kind: "ask", result };
-  const elapsed = receivedAt - (state?.askedAt ?? 0);
-  return {
-    kind: "answered",
-    outcome: { result, notShown: result.action !== "accept" && elapsed < FORM_NOT_SHOWN_MS }
-  };
+  return isInputRequiredResult(result) ? { kind: "ask", result } : formStep(result, receivedAt - state.askedAt);
 };
 var elicitDuringCall = async ({ context: context2, extra }, { message, requestedSchema }) => {
   const started = Date.now();
@@ -42244,10 +42246,7 @@ var elicitDuringCall = async ({ context: context2, extra }, { message, requested
     { mode: "form", message, requestedSchema },
     { timeout: FORM_TIMEOUT_MS, resetTimeoutOnProgress: true }
   );
-  return {
-    result,
-    notShown: result.action !== "accept" && Date.now() - started < FORM_NOT_SHOWN_MS
-  };
+  return formStep(result, Date.now() - started);
 };
 var FORM_NOT_SHOWN_TEXT = "Codex did not show the form: it declined it at once. Codex declines forms when the thread runs in Full access mode.";
 var plain = (text2) => text2.replace(/`/g, "");
@@ -42347,28 +42346,31 @@ var findingsForm = (project, findings) => {
     }
   };
 };
-var declined = (outcome, project, byCategory) => outcome.notShown ? {
-  content: [
-    {
-      type: "text",
-      text: `${FORM_NOT_SHOWN_TEXT} Ask the user in chat which category to clean up first, using the counts below. Then work from the findings of fallow_analyze.`
+var unanswered = (step, project, byCategory) => {
+  if (step.kind === "ask") return step.result;
+  return step.notShown ? {
+    content: [
+      {
+        type: "text",
+        text: `${FORM_NOT_SHOWN_TEXT} Ask the user in chat which category to clean up first, using the counts below. Then work from the findings of fallow_analyze.`
+      }
+    ],
+    structuredContent: {
+      status: "form_not_shown",
+      project,
+      categories: Object.fromEntries(
+        [...byCategory].map(([id, findings]) => [id, findings.length])
+      )
     }
-  ],
-  structuredContent: {
-    status: "form_not_shown",
-    project,
-    categories: Object.fromEntries(
-      [...byCategory].map(([id, findings]) => [id, findings.length])
-    )
-  }
-} : {
-  content: [
-    {
-      type: "text",
-      text: `The user closed the form (${outcome.result.action}). Do not start a cleanup.`
-    }
-  ],
-  structuredContent: { status: outcome.result.action }
+  } : {
+    content: [
+      {
+        type: "text",
+        text: `The user closed the form (${step.action}). Do not start a cleanup.`
+      }
+    ],
+    structuredContent: { status: step.action }
+  };
 };
 var APPROACH_INSTRUCTIONS = {
   fix: "Fix the selected findings. Run each `verify` command first and skip a finding that the evidence does not confirm. Keep each change small.",
@@ -42408,8 +42410,7 @@ var cleanupAvailability = ({ context: context2, extra }, project, byCategory) =>
     }
   };
 };
-var cleanupProject = async ({ context: context2, extra, state }, visibility, path) => {
-  if (state?.cleanup != null) return describeProject(state.cleanup.root);
+var requestedCleanupProject = async ({ context: context2, extra }, visibility, path) => {
   const resolved = await resolveProject(
     context2.store,
     extra.mcpReq._meta,
@@ -42420,61 +42421,60 @@ var cleanupProject = async ({ context: context2, extra, state }, visibility, pat
   );
   return resolved?.project ?? null;
 };
+var cleanupProject = (call, visibility, path) => call.state.cleanup === null ? requestedCleanupProject(call, visibility, path) : describeProject(call.state.cleanup.root);
 var MAX_OPEN_CLEANUPS = 20;
 var openCleanups = /* @__PURE__ */ new Map();
 var keepOpen = (analysis) => {
   const id = randomUUID();
   openCleanups.set(id, analysis);
-  const oldest = openCleanups.keys().next().value;
-  if (openCleanups.size > MAX_OPEN_CLEANUPS && oldest !== void 0) openCleanups.delete(oldest);
+  for (const oldest of [...openCleanups.keys()].slice(0, -MAX_OPEN_CLEANUPS)) openCleanups.delete(oldest);
   return id;
 };
-var prepareCleanup = async (call, visibility, path) => {
-  const { context: context2, extra, state } = call;
-  const project = await cleanupProject(call, visibility, path);
-  if (project === null) {
-    return {
-      ok: false,
-      result: await pickerResult(context2, "Fallow does not know which project to clean up yet.")
-    };
-  }
-  const openId = state?.cleanup?.analysisId;
-  const analysis = (openId === void 0 ? void 0 : openCleanups.get(openId)) ?? await context2.analyzer.analyze({
+var cleanupAnalysis = async ({ context: context2, extra, state }, project) => {
+  const openId = state.cleanup?.analysisId ?? "";
+  const open4 = openCleanups.get(openId);
+  if (open4 !== void 0) return { analysis: open4, analysisId: openId };
+  const analysis = await context2.analyzer.analyze({
     project,
     settings: await context2.store.settings(),
     sandbox: sandboxFor(extra.mcpReq._meta)
   });
+  return { analysis, analysisId: keepOpen(analysis) };
+};
+var prepareCleanup = async (call, visibility, path) => {
+  const project = await cleanupProject(call, visibility, path);
+  if (project === null) {
+    return {
+      ok: false,
+      result: await pickerResult(call.context, "Fallow does not know which project to clean up yet.")
+    };
+  }
+  const { analysis, analysisId } = await cleanupAnalysis(call, project);
   if (!analysis.ok) return { ok: false, result: problemResult(analysis.problem, project) };
   const byCategory = groupFindings(analysis.findings);
   const unavailable = cleanupAvailability(call, project, byCategory);
   if (unavailable !== null) return { ok: false, result: unavailable };
-  const open4 = openId !== void 0 && openCleanups.has(openId);
-  return { ok: true, project, byCategory, analysisId: open4 ? openId : keepOpen(analysis) };
+  return { ok: true, project, byCategory, analysisId };
 };
-var chooseCategory = async (call, { project, byCategory, analysisId }, category) => {
-  const known = category ?? call.state?.cleanup?.focus ?? null;
-  if (known !== null) return { ok: true, focus: known };
+var chooseCategory = async (call, { project, byCategory, analysisId }, known) => {
+  if (known != null) return { ok: true, focus: known };
   const step = await elicit(call, {
     key: "category",
     message: `What should Codex clean up first in ${project.name}?`,
     requestedSchema: categoryForm(byCategory),
     cleanup: { root: project.root, analysisId, focus: null }
   });
-  if (step.kind === "ask") return { ok: false, result: step.result };
-  const { result } = step.outcome;
-  if (result.action !== "accept") {
-    return { ok: false, result: declined(step.outcome, project, byCategory) };
-  }
-  return { ok: true, focus: String(result.content["focus"]) };
+  if (step.kind !== "accepted") return { ok: false, result: unanswered(step, project, byCategory) };
+  return { ok: true, focus: String(step.content["focus"]) };
 };
 var selectedFindings = (project, candidates, value) => {
   const chosen = new Set((Array.isArray(value) ? value : [value]).map(String));
   return candidates.filter((finding) => chosen.has(findingUri(project.root, finding.id)));
 };
-var selectionResult = (project, focus, candidates, answer) => {
-  const selected = selectedFindings(project, candidates, answer.content["findings"]);
-  const approach = String(answer.content["approach"] ?? "fix");
-  const constraints = Array.isArray(answer.content["constraints"]) ? answer.content["constraints"].map(String) : [];
+var selectionResult = (project, focus, candidates, { content }) => {
+  const selected = selectedFindings(project, candidates, content["findings"]);
+  const approach = String(content["approach"] ?? "fix");
+  const constraints = Array.isArray(content["constraints"]) ? content["constraints"].map(String) : [];
   const instructions = APPROACH_INSTRUCTIONS[approach] ?? APPROACH_INSTRUCTIONS["fix"];
   return {
     content: [{ type: "text", text: `${instructions}` }],
@@ -42514,15 +42514,47 @@ var chooseFindings = async (call, { project, byCategory, analysisId }, focus) =>
     requestedSchema: findingsForm(project, candidates),
     cleanup: { root: project.root, analysisId, focus }
   });
-  if (step.kind === "ask") return step.result;
-  const { result } = step.outcome;
-  if (result.action !== "accept") return declined(step.outcome, project, byCategory);
-  return selectionResult(project, focus, candidates, result);
+  if (step.kind !== "accepted") return unanswered(step, project, byCategory);
+  return selectionResult(project, focus, candidates, step);
 };
 var OPENERS = {
   dashboard: (context2, extra, root) => openDashboard(context2, extra, { root, waitMs: 1500, trusted: true }),
   audit: (context2, extra, root) => openAudit(context2, extra, { root, trusted: true }),
   impact: (context2, extra, root) => openImpact(context2, extra, { root, trusted: true })
+};
+var projectForm = (recents) => {
+  const options = recents.map((recent) => ({
+    uri: pathToFileURL(recent.root).href,
+    name: recent.name,
+    title: recent.grade === null ? recent.name : `${recent.name} (grade ${recent.grade})`,
+    description: recent.root
+  }));
+  return {
+    type: "object",
+    required: ["project"],
+    properties: {
+      project: {
+        type: "string",
+        title: "Project folder",
+        format: "uri",
+        "x-openai-input": { type: "resource", options, userOptions: { kind: "directory" } },
+        ...options[0] === void 0 ? {} : { default: options[0].uri }
+      }
+    }
+  };
+};
+var noPickReason = (notShown) => notShown ? `${FORM_NOT_SHOWN_TEXT} Pick a recent project, or open the project folder in a Codex thread.` : "No project was chosen.";
+var openPicked = async (context2, extra, open4, step) => {
+  if (step.kind === "ask") return step.result;
+  if (step.kind === "declined") return pickerResult(context2, noPickReason(step.notShown), open4);
+  const root = await firstLocalFolder([String(step.content["project"])]);
+  if (root === null)
+    return pickerResult(
+      context2,
+      "Codex returned a folder that Fallow cannot read. Open the folder in a Codex thread instead.",
+      open4
+    );
+  return OPENERS[open4](context2, extra, root);
 };
 var registerForms = (context2) => {
   const { server } = context2;
@@ -42552,7 +42584,7 @@ var registerForms = (context2) => {
         const call = formCall(context2, extra, name);
         const prepared = await prepareCleanup(call, visibility, path);
         if (!prepared.ok) return prepared.result;
-        const focused = await chooseCategory(call, prepared, category);
+        const focused = await chooseCategory(call, prepared, category ?? call.state.cleanup?.focus);
         if (!focused.ok) return focused.result;
         return chooseFindings(call, prepared, focused.focus);
       }
@@ -42572,49 +42604,13 @@ var registerForms = (context2) => {
     async ({ open: open4 }, extra) => {
       if (!supportsForms(context2, extra))
         return pickerResult(context2, "Pick a recent project, or open a folder in a Codex thread.", open4);
-      const recents = await context2.store.recents();
-      const options = recents.map((recent) => ({
-        uri: pathToFileURL(recent.root).href,
-        name: recent.name,
-        title: recent.grade === null ? recent.name : `${recent.name} (grade ${recent.grade})`,
-        description: recent.root
-      }));
       const step = await elicit(formCall(context2, extra, "fallow_app_choose_project"), {
         key: "project",
         message: "Choose a JavaScript or TypeScript project for Fallow.",
         cleanup: null,
-        requestedSchema: {
-          type: "object",
-          required: ["project"],
-          properties: {
-            project: {
-              type: "string",
-              title: "Project folder",
-              format: "uri",
-              "x-openai-input": { type: "resource", options, userOptions: { kind: "directory" } },
-              ...options[0] === void 0 ? {} : { default: options[0].uri }
-            }
-          }
-        }
+        requestedSchema: projectForm(await context2.store.recents())
       });
-      if (step.kind === "ask") return step.result;
-      const { outcome } = step;
-      const form = outcome.result;
-      if (form.action !== "accept") {
-        return pickerResult(
-          context2,
-          outcome.notShown ? `${FORM_NOT_SHOWN_TEXT} Pick a recent project, or open the project folder in a Codex thread.` : "No project was chosen.",
-          open4
-        );
-      }
-      const root = await firstLocalFolder([String(form.content["project"])]);
-      if (root === null)
-        return pickerResult(
-          context2,
-          "Codex returned a folder that Fallow cannot read. Open the folder in a Codex thread instead.",
-          open4
-        );
-      return OPENERS[open4](context2, extra, root);
+      return openPicked(context2, extra, open4, step);
     }
   );
 };

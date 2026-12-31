@@ -20,10 +20,10 @@ const connect = async (opening: string | null) => {
   const links = new DeepLinks(new OpenAIExtensions(app), () => {
     changes += 1;
   });
-  app.onhostcontextchanged = () => links.readContext();
+  app.onhostcontextchanged = () => links.update();
   await host.connect(hostSide);
   await app.connect(appSide);
-  links.readContext();
+  links.open();
   return {
     links,
     changes: () => changes,
@@ -92,7 +92,7 @@ describe("deep links", () => {
   it("gives each link to one view only", async () => {
     const { links } = await connect("/insights");
     assert.equal(links.take()?.url, "/insights");
-    links.readContext();
+    links.update();
     assert.equal(links.take(), null);
   });
 
