@@ -2132,6 +2132,20 @@ set_commit_view() {
   fi
 }
 
+# Prints each line of the audit error output that matches $1, with the indented
+# lines below it. When no line matches ` gate failed: `, a gate with other text
+# failed, so the function prints the whole output. Control characters are
+# removed, because a path or an evidence text can hold them.
+audit_lines() {
+  local lines
+  lines="$(awk -v pattern="$1" '/^[^ ]/ { shown = ($0 ~ pattern) } shown' "$TMP_ERR" || true)"
+  if [ -z "$lines" ] && [ "$1" = ' gate failed: ' ]; then
+    lines="$(cat "$TMP_ERR")"
+  fi
+  [ -n "$lines" ] || return 0
+  printf '%s\n' "$lines" | LC_ALL=C tr -d '\000-\010\013-\037\177'
+}
+
 # Audits the work tree ($1 is `tree`) or the staged content (`index`) in the
 # current directory. Returns 2 when fallow audit returns verdict fail or exits 1
 # with a report, else 0.
@@ -2158,7 +2172,7 @@ audit_view() {
       echo "fallow plugin gate: blocked by fallow ${version:-unknown} at $runner_desc in $PWD" >&2
       if [ "$verdict" != fail ] || grep -q ' gate failed: ' "$TMP_ERR"; then
         echo "fallow plugin gate: this change weakens a check, or another gate of the audit failed:" >&2
-        cat "$TMP_ERR" >&2
+        audit_lines ' gate failed: ' >&2
         echo "fallow plugin gate: fix the code, and undo each change that the lines above name." >&2
         echo "fallow plugin gate: do not change the fallow config, the baseline or a hook to pass. If the change is necessary, stop and tell the user the reason." >&2
       fi
@@ -2189,7 +2203,7 @@ audit_view() {
 
   # The change can weaken a check that no gate enforces. The audit says so in a
   # note, and the command still runs.
-  awk '/^[^ ]/ { note = /^Note: this change / } note' "$TMP_ERR" >&2 || true
+  audit_lines '^Note: this change ' >&2
   return 0
 }
 

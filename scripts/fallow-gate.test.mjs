@@ -197,12 +197,12 @@ for (const verdict of ["pass", "warn"]) {
     const fixture = makeCase({
       fallowJson: { verdict },
       fallowExit: 1,
-      fallowStderr: "[X] Guardrail-weakening gate failed: 1 signal.\n  src/a.ts: suppression-added: fallow-ignore added",
+      fallowStderr: "[X] Guardrail-weakening gate failed: 1 signal.\n  src/a.ts: suppression-added: \u001b[31mfallow-ignore added\nNote: this change weakens 1 check\n  src/b.ts: test-weakened",
     });
     const result = runGate(fixture, "git commit -m 'change'");
     assert.equal(result.status, 2, result.stderr);
     assert.match(result.stderr, /src\/a\.ts: suppression-added/);
-    assert.doesNotMatch(result.stderr, /skipping/);
+    assert.doesNotMatch(result.stderr, /skipping|src\/b\.ts|\u001b/);
   });
 }
 
