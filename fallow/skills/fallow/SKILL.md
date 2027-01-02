@@ -28,7 +28,7 @@ Fallow analyzes TypeScript and JavaScript code and styles for changed-code risk,
 - Non-JavaScript/TypeScript projects.
 
 ## Prerequisites
-Install Fallow if it is not on PATH: `npm install -g fallow` (prebuilt binaries), `npx fallow@4.2.0`, or `cargo install fallow-cli`. If `$ARGUMENTS` is provided, use it as `--root` or the command target.
+Install Fallow if it is not on PATH: `npm install -g fallow` (prebuilt binaries), `npx fallow@4.3.0`, or `cargo install fallow-cli`. If `$ARGUMENTS` is provided, use it as `--root` or the command target.
 
 If you have no shell, or the host denies it, use the `fallow-mcp` tools (for example `mcp__fallow__analyze`) and skip the `doctor` preflight. Load the tools first when the host defers them. Do not answer from the config file alone.
 

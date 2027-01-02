@@ -37,7 +37,7 @@ For TypeScript and JavaScript, install [fallow](https://www.npmjs.com/package/fa
 as a dev dependency of the project:
 
 ```bash
-npm install --save-dev --save-exact fallow@4.2.0
+npm install --save-dev --save-exact fallow@4.3.0
 ```
 
 To have `fallow` on your `PATH` for all projects, use `npm install --global`
